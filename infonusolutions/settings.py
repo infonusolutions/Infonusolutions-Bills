@@ -13,16 +13,17 @@ from pathlib import Path
 BASE_DIR = Path(__file__).resolve().parent.parent
 
 
-def _load_dotenv(path: Path) -> None:
+def _parse_dotenv(path: Path) -> dict:
     """Minimal `.env` reader: `KEY=value`, optional `export `, `#` comments.
 
-    Real environment variables always win over the file, so shell exports
-    (used by the local SMTP-sink test runs) still override its contents.
+    Read-only — returns the parsed mapping and never touches `os.environ`.
+    `utf-8-sig` tolerates the BOM Windows Notepad puts in front of the first key.
     """
     try:
-        lines = path.read_text(encoding="utf-8").splitlines()
+        lines = path.read_text(encoding="utf-8-sig").splitlines()
     except OSError:
-        return
+        return {}
+    out = {}
     for raw in lines:
         line = raw.strip()
         if not line or line.startswith("#") or "=" not in line:
@@ -33,11 +34,33 @@ def _load_dotenv(path: Path) -> None:
         key, value = key.strip(), value.strip()
         if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
             value = value[1:-1]
-        if key and key not in os.environ:
+        if key:
+            out[key] = value
+    return out
+
+
+def _load_dotenv(path: Path) -> None:
+    """Apply the `.env` file on top of the process environment.
+
+    Real environment variables always win over the file, so shell exports
+    (used by the local SMTP-sink test runs) still override its contents.
+    """
+    for key, value in _parse_dotenv(path).items():
+        if key not in os.environ:
             os.environ[key] = value
 
 
-_load_dotenv(BASE_DIR / ".env")
+# The single place the app looks for its `.env` (the folder holding manage.py),
+# the keys that file supplied when the worker started, and a read-only re-reader
+# so the Settings page can explain *why* SMTP is off (never printing a secret).
+DOTENV_PATH = BASE_DIR / ".env"
+_load_dotenv(DOTENV_PATH)
+DOTENV_KEYS = frozenset(_parse_dotenv(DOTENV_PATH))
+
+
+def read_dotenv_keys(path=None) -> dict:
+    """Current `.env` contents, re-read on demand (does not mutate os.environ)."""
+    return _parse_dotenv(Path(path) if path else DOTENV_PATH)
 
 
 def _env_bool(name: str, default: bool) -> bool:

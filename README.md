@@ -443,6 +443,22 @@ Notes:
   With a closed port the page shows *"E-mail could not be sent (…)"* and redirects
   — never a 500.
 
+### Troubleshooting — “No SMTP server configured”
+
+The Settings card and the test-e-mail flash now say **why** SMTP is off and which
+absolute path was inspected (the password is never printed):
+
+| The hint ends with | Meaning | Fix |
+|---|---|---|
+| `No .env file at …` | `.env` is missing, or it lives in another folder | copy `.env.example` → `.env` **in the project folder** (the one holding `manage.py`), fill in the Gmail pair, save |
+| `… exists but has no EMAIL_HOST_USER line` | the file is there but the keys were never added | add `EMAIL_HOST_USER=` and `EMAIL_HOST_PASSWORD=`, save |
+| `… this worker started before it was saved` | the keys were added *after* the last reload | PythonAnywhere → **Web** tab → **Reload** (settings are read once, when the worker imports them) |
+| `EMAIL_HOST_PASSWORD … is blank` | only the user name was filled in | paste the 16-char Gmail App Password, save, Reload |
+| `… but <backend> is active` | credentials exist, host/port do not | check `EMAIL_HOST` / `EMAIL_HOST_PORT` in `.env` |
+
+On PythonAnywhere the file must sit at `~/<project-folder>/.env` — a copy in your
+home folder, or a file named `.env.txt`, is never picked up.
+
 ## 13. Deploying to PythonAnywhere
 
 Everything in the repo is deployment-ready; below is the click-path. **PDFs work

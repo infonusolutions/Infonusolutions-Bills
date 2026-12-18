@@ -29,6 +29,8 @@ from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
+from infonusolutions.settings import DOTENV_KEYS, DOTENV_PATH, read_dotenv_keys
+
 from .gst import compute_totals
 from .models import (
     CompanyProfile,
@@ -865,6 +867,42 @@ def bills_delivery(request):
 # --------------------------------------------------------------------------- #
 # Company settings
 # --------------------------------------------------------------------------- #
+def _smtp_console_hint() -> str:
+    """Why SMTP is off, in the operator's terms — never prints a secret.
+
+    Reads `.env` again *now*, so it can tell the difference between "file is
+    missing", "key was never added" and "key was added after the last Reload".
+    """
+    if not DOTENV_PATH.exists():
+        return (
+            f"No .env file at {DOTENV_PATH} — create it in that exact folder "
+            f"(the one holding manage.py, not your home folder): copy "
+            f".env.example to .env, fill in EMAIL_HOST_USER / EMAIL_HOST_PASSWORD, "
+            f"save, then Reload."
+        )
+    current = read_dotenv_keys(DOTENV_PATH)
+    if not (current.get("EMAIL_HOST_USER") or "").strip():
+        return (
+            f"{DOTENV_PATH} exists but has no EMAIL_HOST_USER line (or it is "
+            f"blank) — add EMAIL_HOST_USER= and EMAIL_HOST_PASSWORD= there, save, "
+            f"then Reload."
+        )
+    if "EMAIL_HOST_USER" not in DOTENV_KEYS:
+        return (
+            f"EMAIL_HOST_USER is inside {DOTENV_PATH}, but this worker started "
+            f"before it was saved — press Reload in the PythonAnywhere Web tab."
+        )
+    if not (current.get("EMAIL_HOST_PASSWORD") or "").strip():
+        return (
+            f"EMAIL_HOST_PASSWORD in {DOTENV_PATH} is blank — paste the 16-char "
+            f"Gmail App Password, save, then Reload."
+        )
+    return (
+        f"{DOTENV_PATH} has the credentials but {settings.EMAIL_BACKEND} is "
+        f"active — check EMAIL_HOST / EMAIL_HOST_PORT there (README §12)."
+    )
+
+
 def _smtp_info(company) -> dict:
     """Live SMTP configuration shown on the Settings page (never the password)."""
     host = settings.EMAIL_HOST
@@ -875,6 +913,9 @@ def _smtp_info(company) -> dict:
     return {
         "configured": using_smtp,
         "console": not using_smtp,
+        # actionable reason + the absolute path we looked at (console mode only)
+        "console_hint": "" if using_smtp else _smtp_console_hint(),
+        "dotenv_path": str(DOTENV_PATH),
         "host": host or "—",
         "port": settings.EMAIL_PORT,
         "tls": settings.EMAIL_USE_TLS,
@@ -898,11 +939,7 @@ def settings_test_email(request):
 
     info = _smtp_info(company)
     if info["console"]:
-        messages.error(
-            request,
-            "No SMTP server configured — add EMAIL_HOST_USER / EMAIL_HOST_PASSWORD "
-            "to the .env file (see README §12) and reload the server.",
-        )
+        messages.error(request, "No SMTP server configured — " + info["console_hint"])
         return redirect("settings")
 
     try:
