@@ -35,6 +35,10 @@ def _parse_dotenv(path: Path) -> dict:
         if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
             value = value[1:-1]
         if key:
+            # Gmail shows an App Password as "abcd efgh ijkl mnop" — those
+            # spaces are a display artefact and break AUTH LOGIN if kept.
+            if key == "EMAIL_HOST_PASSWORD":
+                value = "".join(value.split())
             out[key] = value
     return out
 

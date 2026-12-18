@@ -394,7 +394,7 @@ configured in `.env`:
 cp .env.example .env
 # then edit .env:
 EMAIL_HOST_USER=you@gmail.com
-EMAIL_HOST_PASSWORD=abcd efgh ijkl mnop      # 16-character Gmail App Password
+EMAIL_HOST_PASSWORD=abcdefghijklmnop      # 16-char Gmail App Password (spaces ignored)
 ```
 
 1. **Create the App Password** — Google Account → *Security* → *2-Step
