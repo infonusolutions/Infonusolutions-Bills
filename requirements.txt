@@ -1,0 +1,18 @@
+# Infonusolutions — Django PWA Billing & GST POS
+Django>=5.0
+whitenoise>=6.6
+num2words>=0.5.13
+Pillow>=10.0
+
+# Primary PDF engine (requires the GTK/Pango runtime on Windows:
+# https://doc.courtbouillon.org/weasyprint/stable/first_steps.html)
+# When unavailable the app automatically falls back to headless
+# Chrome/Edge --print-to-pdf, which renders the same HTML/CSS exactly.
+weasyprint>=60.0
+
+# Production database (development uses SQLite out of the box)
+# psycopg[binary]>=3.1
+
+# Dev/test only: local SMTP sink used to verify Reports → Bill Delivery
+# (python smtp_test_server.py) — see README §12
+aiosmtpd>=1.4

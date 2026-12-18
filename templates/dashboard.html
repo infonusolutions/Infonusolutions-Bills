@@ -1,0 +1,216 @@
+{% extends "base.html" %}
+{% load billing_extras %}
+{% block title %}Dashboard{% endblock %}
+
+{% block content %}
+<div class="mb-5 flex flex-wrap items-end justify-between gap-3">
+  <div>
+    <h1 class="text-2xl font-extrabold tracking-tight text-brand-slate">Dashboard</h1>
+    <p class="text-sm text-brand-charcoal/70">Daily sales, profit &amp; loss and recent activity</p>
+  </div>
+  <a href="{% url 'pos' %}" class="inline-flex items-center gap-2 rounded-lg bg-brand-red px-5 py-2.5 text-sm font-bold text-white shadow transition hover:bg-brand-red-dark">
+    + New Bill
+  </a>
+</div>
+
+<!-- KPI cards -->
+<div class="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+  <div class="rounded-xl border border-brand-slate/15 bg-white p-4 shadow-sm">
+    <div class="text-xs font-bold uppercase tracking-wide text-brand-charcoal/60">Today's Sales</div>
+    <div class="mt-1 text-2xl font-extrabold text-brand-slate">&#8377;{{ today_sales|inr }}</div>
+    <div class="mt-1 text-xs text-brand-charcoal/60">{{ today_count }} invoice{{ today_count|pluralize }} today</div>
+  </div>
+  <div class="rounded-xl border border-brand-slate/15 bg-white p-4 shadow-sm">
+    <div class="text-xs font-bold uppercase tracking-wide text-brand-charcoal/60">This Month Revenue</div>
+    <div class="mt-1 text-2xl font-extrabold text-brand-slate">&#8377;{{ month_revenue|inr }}</div>
+    <div class="mt-1 text-xs text-brand-charcoal/60">Cost &#8377;{{ month_cost|inr }} · Expenses &#8377;{{ month_expenses|inr }}</div>
+  </div>
+  <div class="rounded-xl border border-brand-slate/15 bg-white p-4 shadow-sm">
+    <div class="text-xs font-bold uppercase tracking-wide text-brand-charcoal/60">Net Profit (Month)</div>
+    {% if month_profit >= 0 %}
+    <div class="mt-1 text-2xl font-extrabold text-emerald-600">&#8377;{{ month_profit|inr }}</div>
+    {% else %}
+    <div class="mt-1 text-2xl font-extrabold text-brand-red">&#8377;{{ month_profit|inr }}</div>
+    {% endif %}
+    <div class="mt-1 text-xs text-brand-charcoal/60">Year to date &#8377;{{ year_profit|inr }}</div>
+  </div>
+  <a href="{% url 'invoices' %}?status=Due" class="rounded-xl border border-brand-slate/15 bg-white p-4 text-left shadow-sm transition hover:ring-2 hover:ring-brand-red/40">
+    <div class="text-xs font-bold uppercase tracking-wide text-brand-charcoal/60">Outstanding (Due)</div>
+    <div class="mt-1 text-2xl font-extrabold text-brand-red">&#8377;{{ outstanding|inr }}</div>
+    <div class="mt-1 text-xs text-brand-charcoal/60">{{ due_invoices|length }} unpaid invoice{{ due_invoices|length|pluralize }} · view all →</div>
+  </a>
+</div>
+
+<!-- Secondary stats -->
+<div class="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+  <div class="rounded-lg bg-white px-4 py-3 text-center shadow-sm ring-1 ring-brand-slate/10">
+    <div class="text-lg font-extrabold text-brand-slate">{{ invoice_count }}</div>
+    <div class="text-[11px] font-semibold uppercase tracking-wide text-brand-charcoal/60">Invoices</div>
+  </div>
+  <div class="rounded-lg bg-white px-4 py-3 text-center shadow-sm ring-1 ring-brand-slate/10">
+    <div class="text-lg font-extrabold text-brand-slate">{{ customer_count }}</div>
+    <div class="text-[11px] font-semibold uppercase tracking-wide text-brand-charcoal/60">Customers</div>
+  </div>
+  <div class="rounded-lg bg-white px-4 py-3 text-center shadow-sm ring-1 ring-brand-slate/10">
+    <div class="text-lg font-extrabold text-brand-slate">{{ product_count }}</div>
+    <div class="text-[11px] font-semibold uppercase tracking-wide text-brand-charcoal/60">Active Items</div>
+  </div>
+  <div class="rounded-lg bg-white px-4 py-3 text-center shadow-sm ring-1 ring-brand-slate/10">
+    <div class="text-lg font-extrabold text-brand-slate">{{ year_revenue|inr }}</div>
+    <div class="text-[11px] font-semibold uppercase tracking-wide text-brand-charcoal/60">Year Revenue (&#8377;)</div>
+  </div>
+</div>
+
+<div class="mt-5 grid grid-cols-1 gap-5 lg:grid-cols-3">
+  <!-- Trend chart -->
+  <div class="rounded-xl border border-brand-slate/15 bg-white p-4 shadow-sm lg:col-span-2">
+    <div class="mb-3 flex items-center justify-between">
+      <h2 class="font-bold text-brand-slate">Sales — last 14 days</h2>
+      <span class="text-xs text-brand-charcoal/60">PDF engine: {{ pdf_engine }}</span>
+    </div>
+    <div class="relative h-64">
+      <canvas id="trendChart"></canvas>
+    </div>
+  </div>
+
+  <!-- Due + low stock -->
+  <div class="space-y-5">
+    <div class="rounded-xl border border-brand-slate/15 bg-white p-4 shadow-sm">
+      <h2 class="mb-3 font-bold text-brand-slate">Payment Due</h2>
+      {% if due_invoices %}
+      <ul class="divide-y divide-brand-slate/10 text-sm">
+        {% for inv in due_invoices %}
+        <li class="flex items-center justify-between gap-2 py-2">
+          <div class="min-w-0">
+            <a class="font-semibold text-brand-slate hover:text-brand-red" href="{% url 'invoice_detail' inv.pk %}">{{ inv.invoice_number }}</a>
+            <div class="truncate text-xs text-brand-charcoal/60">
+              {{ inv.consignee_name }}
+              {% if inv.due_date %}
+                · <span class="font-bold {% if inv.is_overdue %}text-brand-red{% else %}text-brand-charcoal/70{% endif %}">
+                  {{ inv.due_date|date:"d M" }}{% if inv.is_overdue %} overdue{% endif %}
+                </span>
+              {% endif %}
+            </div>
+          </div>
+          <div class="text-right">
+            <span class="font-bold text-brand-red">&#8377;{{ inv.balance_due|inr }}</span>
+            {% if inv.payment_status == 'Partial' %}
+              <div class="text-[10px] font-bold uppercase tracking-wide text-amber-600">Partially Paid</div>
+            {% endif %}
+          </div>
+        </li>
+        {% endfor %}
+      </ul>
+      <div class="mt-2 flex gap-3 text-xs font-bold">
+        <a href="{% url 'invoices' %}?status=Due" class="text-brand-red hover:underline">View all Due →</a>
+        <a href="{% url 'invoices' %}?status=Partial" class="text-amber-600 hover:underline">Partially Paid →</a>
+      </div>
+      {% else %}
+      <p class="text-sm text-brand-charcoal/60">All invoices are paid. 🎉</p>
+      {% endif %}
+    </div>
+
+    <div class="rounded-xl border border-brand-slate/15 bg-white p-4 shadow-sm">
+      <h2 class="mb-3 font-bold text-brand-slate">Low Stock</h2>
+      {% if low_stock %}
+      <ul class="divide-y divide-brand-slate/10 text-sm">
+        {% for p in low_stock %}
+        <li class="flex items-center justify-between gap-2 py-2">
+          <span class="truncate">{{ p.name }}</span>
+          <span class="rounded-full bg-brand-ice px-2 py-0.5 text-xs font-bold text-brand-slate">{{ p.stock }} {{ p.unit }}</span>
+        </li>
+        {% endfor %}
+      </ul>
+      {% else %}
+      <p class="text-sm text-brand-charcoal/60">Stock levels look healthy.</p>
+      {% endif %}
+    </div>
+  </div>
+</div>
+
+<!-- Recent invoices -->
+<div class="mt-5 rounded-xl border border-brand-slate/15 bg-white p-4 shadow-sm">
+  <div class="mb-3 flex items-center justify-between">
+    <h2 class="font-bold text-brand-slate">Recent Invoices</h2>
+    <a href="{% url 'invoices' %}" class="text-sm font-semibold text-brand-red hover:underline">View all →</a>
+  </div>
+  <div class="overflow-x-auto">
+    <table class="w-full text-sm">
+      <thead>
+        <tr class="bg-brand-slate text-left text-xs font-bold uppercase tracking-wide text-white">
+          <th class="px-3 py-2.5">Invoice No.</th>
+          <th class="px-3 py-2.5">Date</th>
+          <th class="px-3 py-2.5">Customer</th>
+          <th class="px-3 py-2.5 text-right">Amount</th>
+          <th class="px-3 py-2.5">Payment</th>
+          <th class="px-3 py-2.5 text-right">Action</th>
+        </tr>
+      </thead>
+      <tbody class="divide-y divide-brand-slate/10">
+        {% for inv in recent_invoices %}
+        <tr class="transition hover:bg-brand-ice">
+          <td class="px-3 py-2.5 font-semibold text-brand-slate">
+            <a href="{% url 'invoice_detail' inv.pk %}" class="hover:text-brand-red">{{ inv.invoice_number }}</a>
+          </td>
+          <td class="px-3 py-2.5">{{ inv.invoice_date|date:"d M Y" }}</td>
+          <td class="px-3 py-2.5">{{ inv.consignee_name }}</td>
+          <td class="px-3 py-2.5 text-right font-bold">&#8377;{{ inv.total_amount|inr }}</td>
+          <td class="px-3 py-2.5">
+            <span class="rounded-full px-2 py-0.5 text-xs font-bold
+              {% if inv.payment_status == 'Paid' %}bg-emerald-100 text-emerald-700{% elif inv.payment_status == 'Partial' %}bg-amber-100 text-amber-700{% else %}bg-brand-red/10 text-brand-red{% endif %}">
+              {{ inv.payment_mode }} · {% if inv.payment_status == 'Partial' %}Partially Paid{% else %}{{ inv.payment_status }}{% endif %}
+            </span>
+          </td>
+          <td class="px-3 py-2.5 text-right">
+            <a class="text-xs font-bold text-brand-slate hover:text-brand-red" href="{% url 'invoice_pdf' inv.pk %}" target="_blank">PDF</a>
+          </td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="6" class="px-3 py-6 text-center text-brand-charcoal/60">No invoices yet — <a class="font-bold text-brand-red" href="{% url 'pos' %}">create your first bill</a>.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  const ctx = document.getElementById('trendChart');
+  new Chart(ctx, {
+    type: 'bar',
+    data: {
+      labels: {{ trend_labels|safe }},
+      datasets: [
+        {
+          label: 'Revenue (₹)',
+          data: {{ trend_values|safe }},
+          backgroundColor: '#33425B',
+          borderRadius: 4,
+          yAxisID: 'y'
+        },
+        {
+          label: 'Invoices',
+          data: {{ trend_counts|safe }},
+          type: 'line',
+          borderColor: '#F33535',
+          backgroundColor: '#F33535',
+          borderWidth: 2,
+          tension: 0.3,
+          yAxisID: 'y1'
+        }
+      ]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: { legend: { labels: { color: '#29252C', font: { weight: '600' } } } },
+      scales: {
+        x: { ticks: { color: '#29252C' }, grid: { display: false } },
+        y: { ticks: { color: '#29252C' }, grid: { color: '#D8E9F0' }, beginAtZero: true },
+        y1: { position: 'right', ticks: { color: '#29252C' }, grid: { display: false }, beginAtZero: true, precision: 0 }
+      }
+    }
+  });
+</script>
+{% endblock %}

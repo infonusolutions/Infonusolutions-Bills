@@ -1,0 +1,169 @@
+{% extends "base.html" %}
+{% load static billing_extras %}
+{% block title %}Financial Reports{% endblock %}
+
+{% block content %}
+<div class="mb-5">
+  <h1 class="text-2xl font-extrabold tracking-tight text-brand-slate">Financial Reports</h1>
+  <p class="text-sm text-brand-charcoal/70">Revenue vs. Cost vs. Profit/Loss — weekly, monthly and yearly</p>
+</div>
+
+{{ weekly|json_script:"data-weekly" }}
+{{ monthly|json_script:"data-monthly" }}
+{{ yearly|json_script:"data-yearly" }}
+
+<div class="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+  <div class="rounded-xl border border-brand-slate/15 bg-white p-4 shadow-sm">
+    <div class="text-xs font-bold uppercase tracking-wide text-brand-charcoal/60">Revenue</div>
+    <div id="kpiRevenue" class="mt-1 text-2xl font-extrabold text-brand-slate">&#8377; 0.00</div>
+  </div>
+  <div class="rounded-xl border border-brand-slate/15 bg-white p-4 shadow-sm">
+    <div class="text-xs font-bold uppercase tracking-wide text-brand-charcoal/60">Cost of Goods / Services</div>
+    <div id="kpiCost" class="mt-1 text-2xl font-extrabold text-brand-charcoal">&#8377; 0.00</div>
+  </div>
+  <div class="rounded-xl border border-brand-slate/15 bg-white p-4 shadow-sm">
+    <div class="text-xs font-bold uppercase tracking-wide text-brand-charcoal/60">Expenses</div>
+    <div id="kpiExpenses" class="mt-1 text-2xl font-extrabold text-brand-charcoal">&#8377; 0.00</div>
+  </div>
+  <div class="rounded-xl border border-brand-slate/15 bg-white p-4 shadow-sm">
+    <div class="text-xs font-bold uppercase tracking-wide text-brand-charcoal/60">Net Profit / Loss</div>
+    <div id="kpiProfit" class="mt-1 text-2xl font-extrabold text-emerald-600">&#8377; 0.00</div>
+    <div id="kpiInvoices" class="mt-1 text-xs text-brand-charcoal/60">0 invoices</div>
+  </div>
+</div>
+
+<div class="mt-5 rounded-xl border border-brand-slate/15 bg-white p-4 shadow-sm">
+  <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
+    <h2 class="font-bold text-brand-slate">Revenue · Cost · Profit/Loss</h2>
+    <div class="flex gap-1 rounded-lg bg-brand-ice p-1 text-sm font-bold">
+      <button class="period-tab rounded-md px-4 py-2 text-brand-slate" data-period="weekly">Weekly</button>
+      <button class="period-tab rounded-md px-4 py-2 text-brand-slate" data-period="monthly">Monthly</button>
+      <button class="period-tab rounded-md px-4 py-2 text-brand-slate" data-period="yearly">Yearly</button>
+    </div>
+  </div>
+  <div class="relative h-80">
+    <canvas id="financeChart"></canvas>
+  </div>
+</div>
+
+<!-- ================= Bill delivery : download or e-mail the GST PDFs ================= -->
+<div class="mt-5 rounded-xl border border-brand-slate/15 bg-white p-4 shadow-sm">
+  <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+    <div>
+      <h2 class="font-bold text-brand-slate">Bill Delivery — Download or E-mail</h2>
+      <p class="text-xs text-brand-charcoal/60">Pick a period, then download every GST bill as a ZIP or e-mail the PDFs to the company inbox</p>
+    </div>
+    <span class="rounded-full bg-brand-ice px-3 py-1 text-xs font-bold text-brand-slate">
+      From {{ bill_from_addr }} &rarr; {{ bill_recipient|default:"no e-mail set" }}
+    </span>
+  </div>
+
+  <form method="post" action="{% url 'bills_delivery' %}" class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
+    {% csrf_token %}
+    <label class="block text-xs font-bold text-brand-charcoal/70">From
+      <input type="date" name="from" value="{{ bill_from }}"
+             class="mt-1 w-full rounded-lg border border-brand-slate/25 bg-brand-ice/40 px-3 py-2 text-sm outline-none focus:border-brand-red">
+    </label>
+    <label class="block text-xs font-bold text-brand-charcoal/70">To
+      <input type="date" name="to" value="{{ bill_to }}"
+             class="mt-1 w-full rounded-lg border border-brand-slate/25 bg-brand-ice/40 px-3 py-2 text-sm outline-none focus:border-brand-red">
+    </label>
+    <label class="block text-xs font-bold text-brand-charcoal/70">Payment status
+      <select name="status" class="mt-1 w-full rounded-lg border border-brand-slate/25 bg-brand-ice/40 px-3 py-2 text-sm outline-none focus:border-brand-red">
+        <option value="" {% if not bill_status %}selected{% endif %}>All bills</option>
+        <option value="Paid" {% if bill_status == 'Paid' %}selected{% endif %}>Paid</option>
+        <option value="Due" {% if bill_status == 'Due' %}selected{% endif %}>Due</option>
+        <option value="Partial" {% if bill_status == 'Partial' %}selected{% endif %}>Partially Paid</option>
+      </select>
+    </label>
+    <label class="block text-xs font-bold text-brand-charcoal/70 sm:col-span-2 lg:col-span-1">Send to
+      <input type="email" name="email" value="{{ bill_recipient }}" placeholder="billing@infonusolutions.com"
+             class="mt-1 w-full rounded-lg border border-brand-slate/25 bg-brand-ice/40 px-3 py-2 text-sm outline-none focus:border-brand-red">
+    </label>
+    <div class="flex gap-2 sm:col-span-2 lg:col-span-5">
+      <button type="submit" name="action" value="download"
+              class="flex-1 rounded-lg bg-brand-slate px-4 py-2.5 text-sm font-bold text-white transition hover:bg-brand-slate-dark">
+        ⬇ Download bills (ZIP)
+      </button>
+      <button type="submit" name="action" value="email"
+              class="flex-1 rounded-lg bg-brand-red px-4 py-2.5 text-sm font-bold text-white transition hover:bg-brand-red-dark">
+        ✉ E-mail bills (PDF attachments)
+      </button>
+    </div>
+    <p class="text-[11px] text-brand-charcoal/60 sm:col-span-2 lg:col-span-5">
+      Leave the dates empty to include every bill (up to 300 per action). E-mails go out through the SMTP
+      configured in <code class="font-bold">.env</code> (README §12) — check it on the
+      <a href="{% url 'settings' %}" class="font-bold underline">Settings</a> page, where
+      <em>Send test e-mail</em> proves the connection. Without SMTP they are printed to the server console.
+    </p>
+  </form>
+</div>
+
+<div class="mt-5 grid grid-cols-1 gap-5 lg:grid-cols-3">
+  <div class="rounded-xl border border-brand-slate/15 bg-white p-4 shadow-sm lg:col-span-2">
+    <h2 class="mb-3 font-bold text-brand-slate">Expenses trend</h2>
+    <div class="relative h-56">
+      <canvas id="expenseChart"></canvas>
+    </div>
+  </div>
+
+  <div class="rounded-xl border border-brand-slate/15 bg-white p-4 shadow-sm">
+    <h2 class="mb-3 font-bold text-brand-slate">Add Expense</h2>
+    <form method="post" class="space-y-2">
+      {% csrf_token %}
+      <input type="hidden" name="date" value="{{ today }}">
+      <input name="title" required placeholder="e.g. Rent, Salary, Electricity"
+             class="w-full rounded-lg border border-brand-slate/25 bg-brand-ice/40 px-3 py-2 text-sm outline-none focus:border-brand-red">
+      <div class="grid grid-cols-2 gap-2">
+        <input name="amount" type="number" step="0.01" min="0.01" required placeholder="Amount"
+               class="w-full rounded-lg border border-brand-slate/25 bg-brand-ice/40 px-3 py-2 text-sm outline-none focus:border-brand-red">
+        <select name="category" class="w-full rounded-lg border border-brand-slate/25 bg-brand-ice/40 px-3 py-2 text-sm outline-none focus:border-brand-red">
+          {% for value, label in expense_categories %}
+          <option value="{{ value }}">{{ label }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <input type="date" name="date" value="{{ today }}"
+             class="w-full rounded-lg border border-brand-slate/25 bg-brand-ice/40 px-3 py-2 text-sm outline-none focus:border-brand-red">
+      <textarea name="notes" rows="2" placeholder="Notes (optional)"
+                class="w-full rounded-lg border border-brand-slate/25 bg-brand-ice/40 px-3 py-2 text-sm outline-none focus:border-brand-red"></textarea>
+      <button class="w-full rounded-lg bg-brand-red px-4 py-2.5 text-sm font-bold text-white hover:bg-brand-red-dark">Add Expense</button>
+    </form>
+  </div>
+</div>
+
+<div class="mt-5 overflow-x-auto rounded-xl border border-brand-slate/15 bg-white shadow-sm">
+  <div class="bg-brand-slate px-4 py-3 text-sm font-bold uppercase tracking-wide text-white">Recent Expenses</div>
+  <table class="w-full text-sm">
+    <thead>
+      <tr class="bg-brand-ice text-left text-xs font-bold uppercase tracking-wide text-brand-slate">
+        <th class="px-3 py-2.5">Date</th>
+        <th class="px-3 py-2.5">Title</th>
+        <th class="px-3 py-2.5">Category</th>
+        <th class="px-3 py-2.5 text-right">Amount</th>
+        <th class="px-3 py-2.5 text-right"></th>
+      </tr>
+    </thead>
+    <tbody class="divide-y divide-brand-slate/10">
+      {% for e in expenses %}
+      <tr class="hover:bg-brand-ice">
+        <td class="px-3 py-2.5">{{ e.date|date:"d M Y" }}</td>
+        <td class="px-3 py-2.5 font-medium">{{ e.title }}{% if e.notes %}<div class="text-xs text-brand-charcoal/60">{{ e.notes }}</div>{% endif %}</td>
+        <td class="px-3 py-2.5"><span class="rounded bg-brand-ice px-2 py-0.5 text-xs font-bold text-brand-slate">{{ e.category }}</span></td>
+        <td class="px-3 py-2.5 text-right font-bold">&#8377;{{ e.amount|inr }}</td>
+        <td class="px-3 py-2.5 text-right">
+          <a href="?delete_expense={{ e.pk }}" class="text-xs font-bold text-brand-red hover:underline"
+             onclick="return confirm('Delete this expense?');">Delete</a>
+        </td>
+      </tr>
+      {% empty %}
+      <tr><td colspan="5" class="px-3 py-8 text-center text-brand-charcoal/60">No expenses recorded yet.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{% static 'js/reports.js' %}"></script>
+{% endblock %}

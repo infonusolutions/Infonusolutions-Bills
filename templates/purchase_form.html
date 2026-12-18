@@ -1,0 +1,190 @@
+{% extends "base.html" %}
+{% load billing_extras %}
+{% block title %}{% if bill %}Edit{% else %}New{% endif %} Purchase{% endblock %}
+
+{% block content %}
+<div class="mx-auto max-w-4xl">
+  <div class="mb-5 flex flex-wrap items-end justify-between gap-3">
+    <div>
+      <h1 class="text-2xl font-extrabold tracking-tight text-brand-slate">{% if bill %}Edit{% else %}New{% endif %} Purchase Bill</h1>
+      <p class="text-sm text-brand-charcoal/70">Stock in items from a supplier — a “Stock Purchase” expense is created automatically</p>
+    </div>
+    <a href="{% url 'purchases' %}" class="rounded-lg bg-white px-4 py-2 text-sm font-bold text-brand-slate ring-1 ring-brand-slate/30 hover:bg-brand-ice">← Back</a>
+  </div>
+
+  <form method="post" enctype="multipart/form-data" id="purchaseForm" class="space-y-4">
+    {% csrf_token %}
+
+    <section class="rounded-xl border border-brand-slate/15 bg-white p-5 shadow-sm">
+      <h2 class="border-b border-brand-slate/10 pb-2 text-sm font-bold uppercase tracking-wide text-brand-slate">Supplier &amp; Bill</h2>
+      <div class="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <label class="block text-xs font-bold text-brand-charcoal/70">Supplier Bill / Invoice No. *
+          <input name="bill_no" required value="{{ bill.bill_no|default:'' }}" placeholder="e.g. SUP/24-25/1187"
+                 class="mt-1 w-full rounded-lg border border-brand-slate/25 bg-brand-ice/40 px-3 py-2.5 text-sm outline-none focus:border-brand-red">
+        </label>
+        <label class="block text-xs font-bold text-brand-charcoal/70">Bill Date *
+          <input type="date" name="bill_date" required value="{{ bill.bill_date|date:'Y-m-d'|default:today }}"
+                 class="mt-1 w-full rounded-lg border border-brand-slate/25 bg-brand-ice/40 px-3 py-2.5 text-sm outline-none focus:border-brand-red">
+        </label>
+        <label class="block text-xs font-bold text-brand-charcoal/70">Payment Mode
+          <select name="payment_mode" class="mt-1 w-full rounded-lg border border-brand-slate/25 bg-brand-ice/40 px-3 py-2.5 text-sm outline-none focus:border-brand-red">
+            {% for value, label in modes %}
+            <option value="{{ value }}" {% if bill.payment_mode == value %}selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+          </select>
+        </label>
+        <label class="block text-xs font-bold text-brand-charcoal/70 sm:col-span-2">Supplier Name *
+          <input name="supplier_name" required value="{{ bill.supplier_name|default:'' }}" placeholder="e.g. Sharma Distributors"
+                 class="mt-1 w-full rounded-lg border border-brand-slate/25 bg-brand-ice/40 px-3 py-2.5 text-sm outline-none focus:border-brand-red">
+        </label>
+        <label class="block text-xs font-bold text-brand-charcoal/70">Supplier Phone
+          <input name="supplier_phone" value="{{ bill.supplier_phone|default:'' }}" placeholder="98xxxxxxxx"
+                 class="mt-1 w-full rounded-lg border border-brand-slate/25 bg-brand-ice/40 px-3 py-2.5 text-sm outline-none focus:border-brand-red">
+        </label>
+        <label class="block text-xs font-bold text-brand-charcoal/70 sm:col-span-2">Supplier GSTIN / UIN
+          <input name="supplier_gstin" value="{{ bill.supplier_gstin|default:'' }}" placeholder="07AAAAA0000A1Z5"
+                 class="mt-1 w-full rounded-lg border border-brand-slate/25 bg-brand-ice/40 px-3 py-2.5 text-sm uppercase outline-none focus:border-brand-red">
+        </label>
+        <label class="block text-xs font-bold text-brand-charcoal/70">Supplier Bill Scan / PDF
+          <input type="file" name="bill_file" accept=".pdf,.png,.jpg,.jpeg,.webp"
+                 class="mt-1 w-full rounded-lg border border-brand-slate/25 bg-brand-ice/40 px-3 py-2 text-sm outline-none focus:border-brand-red">
+        </label>
+      </div>
+      <label class="mt-3 block text-xs font-bold text-brand-charcoal/70">Notes
+        <textarea name="notes" rows="2" placeholder="Optional note shown on the purchase record…"
+                  class="mt-1 w-full rounded-lg border border-brand-slate/25 bg-brand-ice/40 px-3 py-2.5 text-sm outline-none focus:border-brand-red">{{ bill.notes|default:'' }}</textarea>
+      </label>
+      {% if bill.bill_file %}
+      <p class="mt-2 text-xs text-brand-charcoal/60">Current file: <a href="{{ bill.bill_file.url }}" target="_blank" rel="noopener" class="font-bold text-brand-slate hover:text-brand-red">open</a> (upload a new one to replace)</p>
+      {% endif %}
+    </section>
+
+    <section class="rounded-xl border border-brand-slate/15 bg-white p-5 shadow-sm">
+      <div class="flex items-center justify-between border-b border-brand-slate/10 pb-2">
+        <h2 class="text-sm font-bold uppercase tracking-wide text-brand-slate">Stock Items</h2>
+        <button type="button" id="addRow"
+                class="rounded-lg bg-brand-ice px-3 py-1.5 text-xs font-bold text-brand-slate hover:bg-white">+ Add row</button>
+      </div>
+
+      <div class="mt-3 overflow-x-auto">
+        <table class="w-full text-sm">
+          <thead>
+            <tr class="text-left text-xs font-bold uppercase tracking-wide text-brand-charcoal/70">
+              <th class="pb-2 pr-2">Product *</th>
+              <th class="pb-2 pr-2 w-24">Qty *</th>
+              <th class="pb-2 pr-2 w-32">Unit Cost *</th>
+              <th class="pb-2 pr-2 w-32 text-right">Line Total</th>
+              <th class="w-8"></th>
+            </tr>
+          </thead>
+          <tbody id="rows" class="align-top"></tbody>
+          <tfoot>
+            <tr class="border-t-2 border-brand-slate/20">
+              <td colspan="3" class="pt-3 text-right text-xs font-bold uppercase tracking-wide text-brand-charcoal/70">Total stock value</td>
+              <td class="pt-3 pr-2 text-right text-base font-extrabold text-brand-slate">&#8377;<span id="grandTotal">0.00</span></td>
+              <td></td>
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+    </section>
+
+    <div class="flex items-center gap-3">
+      <button type="submit" class="rounded-lg bg-brand-red px-6 py-2.5 text-sm font-bold text-white shadow transition hover:bg-brand-red-dark">
+        {% if bill %}Save Changes{% else %}Save Purchase{% endif %}
+      </button>
+      <a href="{% url 'purchases' %}" class="rounded-lg bg-white px-5 py-2.5 text-sm font-bold text-brand-slate ring-1 ring-brand-slate/30 hover:bg-brand-ice">Cancel</a>
+      <span class="text-xs text-brand-charcoal/60">Stock + expense update in one transaction.</span>
+    </div>
+
+    <input type="hidden" name="items" id="itemsJson" value="[]">
+  </form>
+</div>
+
+<datalist id="productList">
+  {% for p in products %}
+  <option value="{{ p.name }}" data-id="{{ p.id }}" data-cost="{{ p.cost_price }}" data-unit="{{ p.unit }}"></option>
+  {% endfor %}
+</datalist>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  "use strict";
+  const PRODUCTS = {{ products_json|safe }};
+  const rowsEl = document.getElementById("rows");
+  const form = document.getElementById("purchaseForm");
+  const itemsJson = document.getElementById("itemsJson");
+  const existing = {{ existing_items_json|safe }};
+  let seq = 0;
+
+  const money = (n) => (Math.round((Number(n) + Number.EPSILON) * 100) / 100).toFixed(2);
+
+  function addRow(data) {
+    data = data || {};
+    const tr = document.createElement("tr");
+    tr.className = "border-b border-brand-slate/10";
+    const id = "row" + (++seq);
+    tr.innerHTML =
+      '<td class="py-2 pr-2">' +
+        '<select required data-field="product_id" class="w-full rounded-lg border border-brand-slate/25 bg-brand-ice/40 px-2 py-2 text-sm outline-none focus:border-brand-red">' +
+          '<option value="">Choose product…</option>' +
+          PRODUCTS.map((p) => '<option value="' + p.id + '"' + (String(data.product_id) === String(p.id) ? " selected" : "") + ">" + p.name + " (" + p.unit + ")</option>").join("") +
+        "</select>" +
+      "</td>" +
+      '<td class="py-2 pr-2"><input type="number" min="1" step="1" required data-field="quantity" value="' + (data.quantity || 1) + '" class="w-full rounded-lg border border-brand-slate/25 bg-brand-ice/40 px-2 py-2 text-sm outline-none focus:border-brand-red"></td>' +
+      '<td class="py-2 pr-2"><input type="number" min="0" step="0.01" required data-field="unit_cost" value="' + (data.unit_cost != null ? data.unit_cost : "") + '" placeholder="0.00" class="w-full rounded-lg border border-brand-slate/25 bg-brand-ice/40 px-2 py-2 text-sm outline-none focus:border-brand-red"></td>' +
+      '<td class="py-2 pr-2 text-right font-bold text-brand-slate" data-total>₹0.00</td>' +
+      '<td class="py-2 text-center"><button type="button" data-remove aria-label="Remove row" class="text-brand-red hover:text-brand-red-dark">✕</button></td>';
+    rowsEl.appendChild(tr);
+    recalc();
+  }
+
+  function collect() {
+    const items = [];
+    rowsEl.querySelectorAll("tr").forEach((tr) => {
+      const product_id = tr.querySelector('[data-field="product_id"]').value;
+      const quantity = parseInt(tr.querySelector('[data-field="quantity"]').value, 10) || 0;
+      const unit_cost = parseFloat(tr.querySelector('[data-field="unit_cost"]').value) || 0;
+      if (product_id && quantity > 0 && unit_cost >= 0) items.push({ product_id: product_id, quantity: quantity, unit_cost: unit_cost });
+    });
+    return items;
+  }
+
+  function recalc() {
+    let total = 0;
+    rowsEl.querySelectorAll("tr").forEach((tr) => {
+      const quantity = parseInt(tr.querySelector('[data-field="quantity"]').value, 10) || 0;
+      const unit_cost = parseFloat(tr.querySelector('[data-field="unit_cost"]').value) || 0;
+      const line = quantity * unit_cost;
+      total += line;
+      tr.querySelector("[data-total]").textContent = "₹" + money(line);
+    });
+    document.getElementById("grandTotal").textContent = money(total);
+  }
+
+  rowsEl.addEventListener("input", (e) => {
+    const tr = e.target.closest("tr");
+    if (tr && e.target.dataset.field === "product_id") {
+      const prod = PRODUCTS.find((p) => String(p.id) === e.target.value);
+      if (prod) {
+        const costInput = tr.querySelector('[data-field="unit_cost"]');
+        if (!costInput.value) costInput.value = money(prod.cost_price || 0);
+      }
+    }
+    recalc();
+  });
+  rowsEl.addEventListener("click", (e) => {
+    if (e.target.matches("[data-remove]")) { e.target.closest("tr").remove(); recalc(); }
+  });
+  document.getElementById("addRow").addEventListener("click", () => addRow());
+
+  form.addEventListener("submit", () => {
+    itemsJson.value = JSON.stringify(collect());
+  });
+
+  (existing.length ? existing : [{}]).forEach(addRow);
+})();
+</script>
+{% endblock %}

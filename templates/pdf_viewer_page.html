@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block title %}{{ doc_title }} · PDF Viewer{% endblock %}
+
+{% block content %}
+<div class="mx-auto max-w-xl rounded-xl border border-brand-slate/15 bg-white p-6 text-center shadow-sm">
+  <h1 class="text-xl font-extrabold tracking-tight text-brand-slate">{{ doc_title }}</h1>
+  <p class="mt-1 text-sm text-brand-charcoal/70">Opening the in-app PDF viewer…</p>
+  <div class="mt-4 flex flex-wrap justify-center gap-2 text-sm">
+    <a href="{{ back_url }}" class="rounded-lg bg-white px-4 py-2 font-bold text-brand-slate ring-1 ring-brand-slate/30 hover:bg-brand-ice">{{ back_label }}</a>
+    <a href="{{ pdf_url }}" target="_blank" rel="noopener" class="rounded-lg bg-brand-slate px-4 py-2 font-bold text-white hover:bg-brand-slate-dark">Open in new tab</a>
+    <a href="{{ download_url }}" class="rounded-lg bg-brand-red px-4 py-2 font-bold text-white hover:bg-brand-red-dark">Download PDF</a>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  window.addEventListener("DOMContentLoaded", function () {
+    if (window.INFONU && INFONU.openPdf) {
+      INFONU.openPdf({
+        url: "{{ pdf_url|escapejs }}",
+        title: "{{ doc_title|escapejs }}",
+        download: "{{ download_url|escapejs }}",
+        whatsapp: "{{ whatsapp_url|escapejs }}",
+        backUrl: "{{ back_url|escapejs }}",
+        standalone: true
+      });
+    }
+  });
+</script>
+{% endblock %}

@@ -1,0 +1,117 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>{% block title %}Dashboard{% endblock %} · {{ company.name }}</title>
+<meta name="description" content="Infonusolutions Billing & GST POS — invoice, stock and profit tracking on every device.">
+<meta name="theme-color" content="#33425B">
+<link rel="manifest" href="/manifest.json">
+<link rel="icon" type="image/png" href="{% static 'icons/icon-192.png' %}">
+<link rel="apple-touch-icon" href="{% static 'icons/icon-192.png' %}">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="stylesheet" href="{% static 'css/app.css' %}">
+{% block head %}{% endblock %}
+</head>
+<body class="min-h-screen flex flex-col bg-brand-ice text-brand-charcoal antialiased">
+
+{% url 'dashboard' as u_dash %}{% url 'pos' as u_pos %}{% url 'invoices' as u_inv %}
+{% url 'customers' as u_cust %}{% url 'items' as u_items %}{% url 'reports' as u_rep %}{% url 'settings' as u_set %}
+{% url 'purchases' as u_pur %}{% url 'quotations' as u_quo %}
+
+<header class="sticky top-0 z-40 bg-brand-slate text-white shadow-lg">
+  <div class="mx-auto max-w-7xl px-3 sm:px-4 h-16 flex items-center justify-between gap-3">
+    <a href="{{ u_dash }}" class="flex items-center gap-2.5 shrink-0">
+      <img src="{% if company.logo %}{{ company.logo.url }}{% else %}{% static 'icons/icon-192.png' %}{% endif %}"
+           alt="{{ company.name }} logo" class="h-9 w-9 rounded-full bg-white object-contain p-0.5">
+      <span class="font-extrabold tracking-tight text-base sm:text-lg">{{ company.name }}</span>
+    </a>
+
+    <nav class="hidden lg:flex items-center gap-1 text-sm font-medium">
+      <a href="{{ u_dash }}" class="px-3 py-2 rounded-md transition {% if page == 'dashboard' %}bg-brand-red text-white{% else %}text-white/80 hover:text-white hover:bg-white/10{% endif %}">Dashboard</a>
+      <a href="{{ u_pos }}" class="px-3 py-2 rounded-md transition {% if page == 'billing' %}bg-brand-red text-white{% else %}text-white/80 hover:text-white hover:bg-white/10{% endif %}">Billing</a>
+      <a href="{{ u_inv }}" class="px-3 py-2 rounded-md transition {% if page == 'invoices' %}bg-brand-red text-white{% else %}text-white/80 hover:text-white hover:bg-white/10{% endif %}">Invoices</a>
+      <a href="{{ u_quo }}" class="px-3 py-2 rounded-md transition {% if page == 'quotations' %}bg-brand-red text-white{% else %}text-white/80 hover:text-white hover:bg-white/10{% endif %}">Quotations</a>
+      <a href="{{ u_pur }}" class="px-3 py-2 rounded-md transition {% if page == 'purchases' %}bg-brand-red text-white{% else %}text-white/80 hover:text-white hover:bg-white/10{% endif %}">Purchases</a>
+      <a href="{{ u_cust }}" class="px-3 py-2 rounded-md transition {% if page == 'customers' %}bg-brand-red text-white{% else %}text-white/80 hover:text-white hover:bg-white/10{% endif %}">Customers</a>
+      <a href="{{ u_items }}" class="px-3 py-2 rounded-md transition {% if page == 'items' %}bg-brand-red text-white{% else %}text-white/80 hover:text-white hover:bg-white/10{% endif %}">Items</a>
+      <a href="{{ u_rep }}" class="px-3 py-2 rounded-md transition {% if page == 'reports' %}bg-brand-red text-white{% else %}text-white/80 hover:text-white hover:bg-white/10{% endif %}">Reports</a>
+      <a href="{{ u_set }}" class="px-3 py-2 rounded-md transition {% if page == 'settings' %}bg-brand-red text-white{% else %}text-white/80 hover:text-white hover:bg-white/10{% endif %}">Settings</a>
+      <a href="/admin/" class="px-3 py-2 rounded-md transition text-white/80 hover:text-white hover:bg-white/10" title="Admin panel">Admin</a>
+      <a href="{% url 'logout' %}" class="px-3 py-2 rounded-md transition text-white/80 hover:text-white hover:bg-white/10" title="Sign out">Logout</a>
+    </nav>
+
+    <button id="navToggle" type="button" aria-label="Toggle menu"
+            class="lg:hidden inline-flex h-10 w-10 items-center justify-center rounded-md bg-white/10 hover:bg-white/20">
+      <svg class="h-6 w-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+        <path stroke-linecap="round" d="M4 7h16M4 12h16M4 17h16"/>
+      </svg>
+    </button>
+  </div>
+
+  <nav id="mobileNav" class="hidden lg:hidden border-t border-white/10 bg-brand-slate-dark px-3 py-2 text-sm">
+    <div class="grid grid-cols-2 gap-1">
+      <a href="{{ u_dash }}" class="px-3 py-2.5 rounded-md {% if page == 'dashboard' %}bg-brand-red{% else %}bg-white/5{% endif %}">Dashboard</a>
+      <a href="{{ u_pos }}" class="px-3 py-2.5 rounded-md {% if page == 'billing' %}bg-brand-red{% else %}bg-white/5{% endif %}">Billing (POS)</a>
+      <a href="{{ u_inv }}" class="px-3 py-2.5 rounded-md {% if page == 'invoices' %}bg-brand-red{% else %}bg-white/5{% endif %}">Invoices</a>
+      <a href="{{ u_quo }}" class="px-3 py-2.5 rounded-md {% if page == 'quotations' %}bg-brand-red{% else %}bg-white/5{% endif %}">Quotations</a>
+      <a href="{{ u_pur }}" class="px-3 py-2.5 rounded-md {% if page == 'purchases' %}bg-brand-red{% else %}bg-white/5{% endif %}">Purchases</a>
+      <a href="{{ u_cust }}" class="px-3 py-2.5 rounded-md {% if page == 'customers' %}bg-brand-red{% else %}bg-white/5{% endif %}">Customers</a>
+      <a href="{{ u_items }}" class="px-3 py-2.5 rounded-md {% if page == 'items' %}bg-brand-red{% else %}bg-white/5{% endif %}">Items</a>
+      <a href="{{ u_rep }}" class="px-3 py-2.5 rounded-md {% if page == 'reports' %}bg-brand-red{% else %}bg-white/5{% endif %}">Reports</a>
+      <a href="{{ u_set }}" class="px-3 py-2.5 rounded-md col-span-2 {% if page == 'settings' %}bg-brand-red{% else %}bg-white/5{% endif %}">Company Settings</a>
+      <a href="/admin/" class="px-3 py-2.5 rounded-md col-span-2 bg-white/5">Admin Panel</a>
+      <a href="{% url 'logout' %}" class="px-3 py-2.5 rounded-md col-span-2 bg-white/5">Logout</a>
+    </div>
+  </nav>
+</header>
+
+{% if messages %}
+<div class="mx-auto max-w-7xl w-full px-3 sm:px-4 pt-4">
+  {% for message in messages %}
+  <div class="mb-2 flex items-start justify-between gap-3 rounded-lg border px-4 py-3 text-sm font-medium shadow-sm
+              {% if message.tags == 'error' %}bg-red-50 border-brand-red text-brand-red{% else %}bg-white border-brand-slate/30 text-brand-slate{% endif %}">
+    <span>{{ message }}</span>
+    <button type="button" onclick="this.parentElement.remove()" class="opacity-60 hover:opacity-100">&times;</button>
+  </div>
+  {% endfor %}
+</div>
+{% endif %}
+
+<main class="flex-1 w-full mx-auto max-w-7xl px-3 sm:px-4 py-5">
+  {% block content %}{% endblock %}
+</main>
+
+<footer class="sticky bottom-0 z-30 mt-auto border-t border-white/10 bg-brand-charcoal text-white/70">
+  <div class="mx-auto max-w-7xl px-4 py-3 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs">
+    <span>&copy; KreatiV · Billing &amp; GST POS</span>
+    <a href="https://kreativ2214.pythonanywhere.com/" target="_blank" rel="noopener"
+       class="inline-flex items-center gap-1.5 rounded-md bg-brand-slate px-3 py-1.5 font-bold tracking-wide text-white shadow-sm ring-1 ring-white/15 hover:bg-brand-slate/90">
+      Powered by KreatiV
+    </a>
+    <a href="{{ company.website|default:'https://www.infonusolutions.com' }}" target="_blank" rel="noopener"
+       class="hover:text-white hover:underline">
+      {{ company.website|default:'https://www.infonusolutions.com'|cut:'https://'|cut:'http://'|cut:'www.' }}
+    </a>
+  </div>
+</footer>
+
+{% include "partials/pdf_viewer_modal.html" %}
+
+<script src="{% static 'vendor/chart.umd.js' %}"></script>
+<script src="{% static 'js/app.js' %}"></script>
+<script src="{% static 'js/pdf_viewer.js' %}" defer></script>
+<script>
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', function () {
+      navigator.serviceWorker.register('/sw.js').catch(function (err) {
+        console.warn('Service worker registration failed:', err);
+      });
+    });
+  }
+</script>
+{% block scripts %}{% endblock %}
+</body>
+</html>

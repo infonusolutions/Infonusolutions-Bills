@@ -1,0 +1,95 @@
+{% extends "base.html" %}
+{% load billing_extras %}
+{% block title %}Customers{% endblock %}
+
+{% block content %}
+<div class="mb-5">
+  <h1 class="text-2xl font-extrabold tracking-tight text-brand-slate">Customers</h1>
+  <p class="text-sm text-brand-charcoal/70">Directory with GSTIN, state, total spend and purchase history</p>
+</div>
+
+<div class="grid grid-cols-1 gap-5 lg:grid-cols-4">
+  <div class="lg:col-span-3">
+    <form method="get" class="mb-3 flex gap-2">
+      <input type="search" name="q" value="{{ q }}" placeholder="Search name, phone or GSTIN…"
+             class="flex-1 rounded-lg border border-brand-slate/25 bg-white px-4 py-2.5 text-sm outline-none focus:border-brand-red">
+      <button class="rounded-lg bg-brand-slate px-4 py-2.5 text-sm font-bold text-white hover:bg-brand-slate-dark">Search</button>
+    </form>
+
+    <div class="overflow-x-auto rounded-xl border border-brand-slate/15 bg-white shadow-sm">
+      <table class="w-full text-sm">
+        <thead>
+          <tr class="bg-brand-slate text-left text-xs font-bold uppercase tracking-wide text-white">
+            <th class="px-3 py-3">Name</th>
+            <th class="px-3 py-3">Phone</th>
+            <th class="px-3 py-3">GSTIN / UIN</th>
+            <th class="px-3 py-3">State</th>
+            <th class="px-3 py-3 text-right">Total Spend</th>
+            <th class="px-3 py-3 text-right">Invoices</th>
+            <th class="px-3 py-3 text-right">Actions</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-brand-slate/10">
+          {% for row in rows %}
+          <tr class="transition hover:bg-brand-ice">
+            <td class="px-3 py-3">
+              <div class="font-semibold text-brand-slate">{{ row.obj.name }}</div>
+              <div class="truncate text-xs text-brand-charcoal/60" style="max-width:240px">{{ row.obj.address|default:"—" }}</div>
+            </td>
+            <td class="px-3 py-3">{{ row.obj.phone|default:"—" }}</td>
+            <td class="px-3 py-3 text-xs">{{ row.obj.gstin|default:"—" }}</td>
+            <td class="px-3 py-3 text-xs">{{ row.obj.state_label|default:"—" }}</td>
+            <td class="px-3 py-3 text-right font-bold">&#8377;{{ row.spend|inr }}</td>
+            <td class="px-3 py-3 text-right">{{ row.count }}</td>
+            <td class="px-3 py-3 text-right whitespace-nowrap">
+              <a href="{% url 'customer_edit' row.obj.pk %}" class="mr-3 text-xs font-bold text-brand-slate hover:text-brand-red">Edit</a>
+              <form method="post" action="{% url 'customer_delete' row.obj.pk %}" class="inline"
+                    onsubmit="return confirm('Delete customer {{ row.obj.name }}?');">
+                {% csrf_token %}
+                <button class="text-xs font-bold text-brand-red hover:underline">Delete</button>
+              </form>
+            </td>
+          </tr>
+          {% empty %}
+          <tr><td colspan="7" class="px-3 py-10 text-center text-brand-charcoal/60">No customers yet — add one from the panel.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div>
+    <details open class="rounded-xl border border-brand-slate/15 bg-white shadow-sm">
+      <summary class="cursor-pointer select-none bg-brand-slate px-4 py-3 text-sm font-bold uppercase tracking-wide text-white">Add Customer</summary>
+      <form method="post" class="space-y-2 border-t border-brand-slate/10 p-4">
+        {% csrf_token %}
+        <label class="block text-xs font-bold text-brand-charcoal/70">Name *
+          <input name="name" required class="mt-1 w-full rounded-lg border border-brand-slate/25 bg-brand-ice/40 px-3 py-2 text-sm outline-none focus:border-brand-red">
+        </label>
+        <label class="block text-xs font-bold text-brand-charcoal/70">Phone
+          <input name="phone" class="mt-1 w-full rounded-lg border border-brand-slate/25 bg-brand-ice/40 px-3 py-2 text-sm outline-none focus:border-brand-red">
+        </label>
+        <label class="block text-xs font-bold text-brand-charcoal/70">Email
+          <input name="email" type="email" class="mt-1 w-full rounded-lg border border-brand-slate/25 bg-brand-ice/40 px-3 py-2 text-sm outline-none focus:border-brand-red">
+        </label>
+        <label class="block text-xs font-bold text-brand-charcoal/70">Address
+          <textarea name="address" rows="2" class="mt-1 w-full rounded-lg border border-brand-slate/25 bg-brand-ice/40 px-3 py-2 text-sm outline-none focus:border-brand-red"></textarea>
+        </label>
+        <label class="block text-xs font-bold text-brand-charcoal/70">GSTIN / UIN
+          <input name="gstin" class="mt-1 w-full rounded-lg border border-brand-slate/25 bg-brand-ice/40 px-3 py-2 text-sm uppercase outline-none focus:border-brand-red">
+        </label>
+        <div class="grid grid-cols-2 gap-2">
+          <label class="block text-xs font-bold text-brand-charcoal/70">State Name
+            <input name="state_name" list="stateNameList" class="mt-1 w-full rounded-lg border border-brand-slate/25 bg-brand-ice/40 px-3 py-2 text-sm outline-none focus:border-brand-red">
+          </label>
+          <label class="block text-xs font-bold text-brand-charcoal/70">State Code
+            <input name="state_code" placeholder="27" class="mt-1 w-full rounded-lg border border-brand-slate/25 bg-brand-ice/40 px-3 py-2 text-sm outline-none focus:border-brand-red">
+          </label>
+        </div>
+        <datalist id="stateNameList"></datalist>
+        <button class="w-full rounded-lg bg-brand-red px-4 py-2.5 text-sm font-bold text-white hover:bg-brand-red-dark">Add Customer</button>
+      </form>
+    </details>
+  </div>
+</div>
+{% endblock %}

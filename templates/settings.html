@@ -1,0 +1,212 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}Company Settings{% endblock %}
+
+{% block content %}
+<div class="mb-5">
+  <h1 class="text-2xl font-extrabold tracking-tight text-brand-slate">Company Settings</h1>
+  <p class="text-sm text-brand-charcoal/70">Everything printed on the GST Tax Invoice — logo, GSTIN, bank, terms and declaration</p>
+</div>
+
+<form method="post" enctype="multipart/form-data" class="grid grid-cols-1 gap-5 lg:grid-cols-2">
+  {% csrf_token %}
+
+  <section class="space-y-4 rounded-xl border border-brand-slate/15 bg-white p-5 shadow-sm">
+    <h2 class="border-b border-brand-slate/10 pb-2 text-sm font-bold uppercase tracking-wide text-brand-slate">Company Identity</h2>
+
+    <div class="flex items-center gap-4">
+      <div class="flex h-20 w-20 items-center justify-center overflow-hidden rounded-lg border border-brand-slate/20 bg-brand-ice">
+        {% if profile.logo %}
+        <img src="{{ profile.logo.url }}" alt="Logo" class="h-full w-full object-contain p-1">
+        {% else %}
+        <span class="text-[10px] font-bold text-brand-charcoal/50">NO LOGO</span>
+        {% endif %}
+      </div>
+      <label class="text-xs font-bold text-brand-charcoal/70">Company Logo
+        <input type="file" name="logo" accept="image/*"
+               class="mt-1 block w-full text-sm text-brand-charcoal/70 file:mr-3 file:rounded-md file:border-0 file:bg-brand-slate file:px-3 file:py-2 file:text-xs file:font-bold file:text-white">
+        <span class="mt-1 block font-normal text-brand-charcoal/50">Printed at the top-left of every invoice.</span>
+      </label>
+    </div>
+
+    <label class="block text-xs font-bold text-brand-charcoal/70">Company Name
+      <input name="name" value="{{ profile.name }}" class="mt-1 w-full rounded-lg border border-brand-slate/25 bg-brand-ice/40 px-3 py-2.5 text-sm outline-none focus:border-brand-red">
+    </label>
+    <label class="block text-xs font-bold text-brand-charcoal/70">Address
+      <textarea name="address" rows="3" class="mt-1 w-full rounded-lg border border-brand-slate/25 bg-brand-ice/40 px-3 py-2.5 text-sm outline-none focus:border-brand-red">{{ profile.address }}</textarea>
+    </label>
+    <div class="grid grid-cols-2 gap-3">
+      <label class="block text-xs font-bold text-brand-charcoal/70">Phone
+        <input name="phone" value="{{ profile.phone }}" class="mt-1 w-full rounded-lg border border-brand-slate/25 bg-brand-ice/40 px-3 py-2.5 text-sm outline-none focus:border-brand-red">
+      </label>
+      <label class="block text-xs font-bold text-brand-charcoal/70">Email <span class="font-normal text-brand-charcoal/50">(bills are sent to this address)</span>
+        <input name="email" type="email" value="{{ profile.email }}" class="mt-1 w-full rounded-lg border border-brand-slate/25 bg-brand-ice/40 px-3 py-2.5 text-sm outline-none focus:border-brand-red">
+      </label>
+      <label class="block text-xs font-bold text-brand-charcoal/70">Website
+        <input name="website" value="{{ profile.website }}" class="mt-1 w-full rounded-lg border border-brand-slate/25 bg-brand-ice/40 px-3 py-2.5 text-sm outline-none focus:border-brand-red">
+      </label>
+      <label class="block text-xs font-bold text-brand-charcoal/70">Company PAN
+        <input name="pan" value="{{ profile.pan }}" class="mt-1 w-full rounded-lg border border-brand-slate/25 bg-brand-ice/40 px-3 py-2.5 text-sm uppercase outline-none focus:border-brand-red">
+      </label>
+    </div>
+    <label class="block text-xs font-bold text-brand-charcoal/70">Default from e-mail
+      <input name="from_email" type="email" value="{{ profile.from_email }}" placeholder="billing@infonusolutions.com"
+             class="mt-1 w-full rounded-lg border border-brand-slate/25 bg-brand-ice/40 px-3 py-2.5 text-sm outline-none focus:border-brand-red">
+      <span class="mt-1 block font-normal text-brand-charcoal/60">
+        Sender address used for <strong>E-mail bills</strong> on the Reports page.
+        Leave blank to use <code>DEFAULT_FROM_EMAIL</code> ({{ from_email_default }}).
+      </span>
+    </label>
+  </section>
+
+  <section class="space-y-4 rounded-xl border border-brand-slate/15 bg-white p-5 shadow-sm">
+    <h2 class="border-b border-brand-slate/10 pb-2 text-sm font-bold uppercase tracking-wide text-brand-slate">GST &amp; Place of Supply</h2>
+    <div class="grid grid-cols-2 gap-3">
+      <label class="block text-xs font-bold text-brand-charcoal/70">GSTIN / UIN
+        <input name="gstin" value="{{ profile.gstin }}" class="mt-1 w-full rounded-lg border border-brand-slate/25 bg-brand-ice/40 px-3 py-2.5 text-sm uppercase outline-none focus:border-brand-red">
+      </label>
+      <label class="block text-xs font-bold text-brand-charcoal/70">State Code
+        <input name="state_code" value="{{ profile.state_code }}" placeholder="27" class="mt-1 w-full rounded-lg border border-brand-slate/25 bg-brand-ice/40 px-3 py-2.5 text-sm outline-none focus:border-brand-red">
+      </label>
+    </div>
+    <label class="block text-xs font-bold text-brand-charcoal/70">State Name
+      <input name="state_name" list="stateNameList" value="{{ profile.state_name }}" placeholder="e.g. Maharashtra"
+             class="mt-1 w-full rounded-lg border border-brand-slate/25 bg-brand-ice/40 px-3 py-2.5 text-sm outline-none focus:border-brand-red">
+    </label>
+    <datalist id="stateNameList"></datalist>
+    <p class="rounded-lg bg-brand-ice/70 p-3 text-xs leading-relaxed text-brand-charcoal/70">
+      The state code decides the tax type: matching state → <strong>CGST + SGST</strong>, different state → <strong>IGST</strong>.
+    </p>
+
+    <h2 class="border-b border-brand-slate/10 pb-2 pt-2 text-sm font-bold uppercase tracking-wide text-brand-slate">Company's Bank Details</h2>
+    <label class="block text-xs font-bold text-brand-charcoal/70">Bank Name
+      <input name="bank_name" value="{{ profile.bank_name }}" class="mt-1 w-full rounded-lg border border-brand-slate/25 bg-brand-ice/40 px-3 py-2.5 text-sm outline-none focus:border-brand-red">
+    </label>
+    <div class="grid grid-cols-2 gap-3">
+      <label class="block text-xs font-bold text-brand-charcoal/70">A/c No.
+        <input name="account_number" value="{{ profile.account_number }}" class="mt-1 w-full rounded-lg border border-brand-slate/25 bg-brand-ice/40 px-3 py-2.5 text-sm outline-none focus:border-brand-red">
+      </label>
+      <label class="block text-xs font-bold text-brand-charcoal/70">Branch &amp; IFSC Code
+        <input name="branch_ifsc" value="{{ profile.branch_ifsc }}" class="mt-1 w-full rounded-lg border border-brand-slate/25 bg-brand-ice/40 px-3 py-2.5 text-sm outline-none focus:border-brand-red">
+      </label>
+    </div>
+  </section>
+
+  <section class="space-y-4 rounded-xl border border-brand-slate/15 bg-white p-5 shadow-sm">
+    <h2 class="border-b border-brand-slate/10 pb-2 text-sm font-bold uppercase tracking-wide text-brand-slate">Invoice Defaults</h2>
+    <div class="rounded-lg bg-brand-ice/60 p-3 ring-1 ring-brand-slate/15">
+      <p class="text-xs font-bold text-brand-slate">Numbering: <span class="font-mono">INF-DDMMYYNNNN</span> · <span class="font-mono">QTN-DDMMYYNNNN</span></p>
+      <p class="mt-1 text-xs text-brand-charcoal/70">
+        Numbers are allocated atomically per year, e.g. <strong class="font-mono text-brand-slate">{{ next_invoice_number }}</strong>.
+        The 4-digit serial runs 0001–9999 for each calendar year and restarts fresh from 0001 every 1 January — it can never be duplicated.
+      </p>
+    </div>
+
+    <label class="block text-xs font-bold text-brand-charcoal/70">Default Mode / Terms of Payment
+      <input name="default_payment_terms" value="{{ profile.default_payment_terms }}" class="mt-1 w-full rounded-lg border border-brand-slate/25 bg-brand-ice/40 px-3 py-2.5 text-sm outline-none focus:border-brand-red">
+    </label>
+    <label class="block text-xs font-bold text-brand-charcoal/70">Site URL (public address of this app)
+      <input name="site_url" value="{{ profile.site_url }}" placeholder="https://billing.yourdomain.com"
+             class="mt-1 w-full rounded-lg border border-brand-slate/25 bg-brand-ice/40 px-3 py-2.5 text-sm outline-none focus:border-brand-red">
+      {% if site_url_local %}
+      <span class="mt-1 block text-[11px] font-normal text-brand-red">
+        Still pointing at localhost — set it to your public address (e.g.
+        <code>https://yourname.pythonanywhere.com</code>) once you deploy.
+      </span>
+      {% endif %}
+    </label>
+    <label class="block text-xs font-bold text-brand-charcoal/70">Default Terms &amp; Conditions
+      <textarea name="terms_conditions" rows="4" class="mt-1 w-full rounded-lg border border-brand-slate/25 bg-brand-ice/40 px-3 py-2.5 text-sm outline-none focus:border-brand-red">{{ profile.terms_conditions }}</textarea>
+    </label>
+  </section>
+
+  <section class="space-y-4 rounded-xl border border-brand-slate/15 bg-white p-5 shadow-sm lg:col-span-2">
+    <h2 class="border-b border-brand-slate/10 pb-2 text-sm font-bold uppercase tracking-wide text-brand-slate">E-mail (SMTP) — bill delivery</h2>
+
+    {% if smtp.console %}
+    <div class="rounded-lg bg-amber-50 p-3 text-xs leading-relaxed text-amber-800 ring-1 ring-amber-200">
+      <strong>No SMTP server configured.</strong> E-mails are printed to the server console instead of being sent.
+      Add <code class="rounded bg-white px-1">EMAIL_HOST_USER</code> and
+      <code class="rounded bg-white px-1">EMAIL_HOST_PASSWORD</code> to the <code class="rounded bg-white px-1">.env</code>
+      file next to <code class="rounded bg-white px-1">manage.py</code> (README §12), then reload the server.
+    </div>
+    {% else %}
+    <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+      <div class="rounded-lg bg-brand-ice/60 p-3 ring-1 ring-brand-slate/10">
+        <p class="text-[10px] font-bold uppercase tracking-wide text-brand-charcoal/60">Server</p>
+        <p class="mt-0.5 truncate font-mono text-xs font-bold text-brand-slate" title="{{ smtp.host }}">{{ smtp.host }}</p>
+      </div>
+      <div class="rounded-lg bg-brand-ice/60 p-3 ring-1 ring-brand-slate/10">
+        <p class="text-[10px] font-bold uppercase tracking-wide text-brand-charcoal/60">Port</p>
+        <p class="mt-0.5 font-mono text-xs font-bold text-brand-slate">{{ smtp.port }} · {{ smtp.tls|yesno:"STARTTLS,no TLS" }}</p>
+      </div>
+      <div class="rounded-lg bg-brand-ice/60 p-3 ring-1 ring-brand-slate/10">
+        <p class="text-[10px] font-bold uppercase tracking-wide text-brand-charcoal/60">Login</p>
+        <p class="mt-0.5 truncate font-mono text-xs font-bold text-brand-slate" title="{{ smtp.login }}">{{ smtp.login|default:"—" }}</p>
+      </div>
+      <div class="rounded-lg bg-brand-ice/60 p-3 ring-1 ring-brand-slate/10 lg:col-span-2">
+        <p class="text-[10px] font-bold uppercase tracking-wide text-brand-charcoal/60">From</p>
+        <p class="mt-0.5 truncate font-mono text-xs font-bold text-brand-slate" title="{{ smtp.sender }}">{{ smtp.sender }}</p>
+      </div>
+      <div class="rounded-lg {% if smtp.gmail_warning %}bg-red-50 ring-1 ring-red-200{% else %}bg-emerald-50 ring-1 ring-emerald-200{% endif %} p-3">
+        <p class="text-[10px] font-bold uppercase tracking-wide text-brand-charcoal/60">Status</p>
+        <p class="mt-0.5 text-xs font-bold {% if smtp.gmail_warning %}text-red-700{% else %}text-emerald-700{% endif %}">
+          {% if smtp.gmail_warning %}From ≠ login{% else %}Ready to send{% endif %}
+        </p>
+      </div>
+    </div>
+
+    {% if smtp.gmail_warning %}
+    <div class="rounded-lg bg-red-50 p-3 text-xs leading-relaxed text-red-700 ring-1 ring-red-200">
+      Gmail only accepts a <strong>From</strong> address equal to the logged-in account
+      (<code class="rounded bg-white px-1">{{ smtp.login }}</code>) or one of its verified aliases.
+      Clear <strong>Default from e-mail</strong> above, or set it to that address, or add
+      <code class="rounded bg-white px-1">{{ smtp.sender }}</code> as a "Send mail as" alias in Gmail.
+    </div>
+    {% endif %}
+    {% endif %}
+
+    <div class="flex flex-wrap items-end gap-3">
+      <label class="min-w-[260px] flex-1 text-xs font-bold text-brand-charcoal/70">Send test e-mail to
+        <input name="test_email_to" type="email" value="{{ profile.email }}"
+               class="mt-1 w-full rounded-lg border border-brand-slate/25 bg-brand-ice/40 px-3 py-2.5 text-sm outline-none focus:border-brand-red">
+      </label>
+      <button type="submit" name="action" value="test_email"
+              class="rounded-lg bg-brand-slate px-5 py-2.5 text-sm font-bold text-white hover:bg-brand-slate-dark">
+        Send test e-mail
+      </button>
+    </div>
+    <p class="text-[11px] leading-relaxed text-brand-charcoal/60">
+      Sends a plain message through the same server <strong>Reports → E-mail bills</strong> uses, so a success
+      message here means the GST PDFs will deliver too. Gmail needs a 16-character
+      <strong>App Password</strong> (Google Account → Security → 2-Step Verification → App passwords) —
+      your normal Google password is rejected. See README §12.
+    </p>
+  </section>
+
+  <section class="space-y-4 rounded-xl border border-brand-slate/15 bg-white p-5 shadow-sm">
+    <h2 class="border-b border-brand-slate/10 pb-2 text-sm font-bold uppercase tracking-wide text-brand-slate">Legal &amp; Footer</h2>
+    <label class="block text-xs font-bold text-brand-charcoal/70">Declaration
+      <textarea name="declaration" rows="5" class="mt-1 w-full rounded-lg border border-brand-slate/25 bg-brand-ice/40 px-3 py-2.5 text-sm outline-none focus:border-brand-red">{{ profile.declaration }}</textarea>
+    </label>
+    <label class="block text-xs font-bold text-brand-charcoal/70">Invoice Footer
+      <input name="footer" value="{{ profile.footer }}" placeholder="System-generated invoice • KreatiV Bills"
+             class="mt-1 w-full rounded-lg border border-brand-slate/25 bg-brand-ice/40 px-3 py-2.5 text-sm outline-none focus:border-brand-red">
+      <span class="mt-1 block text-[11px] font-normal text-brand-charcoal/60">
+        Standard line printed at the bottom of every invoice PDF, under the signatory block.
+      </span>
+    </label>
+
+    <div class="rounded-lg bg-brand-ice/70 p-3 text-xs leading-relaxed text-brand-charcoal/70">
+      <strong class="text-brand-slate">Tax Invoice layout:</strong> the generated PDF strictly follows
+      <code class="rounded bg-white px-1">Generic_GST_Invoice_Keyword_Template.pdf</code> — header, parties,
+      line items, totals, HSN/SAC tax summary, bank details and signatory blocks.
+    </div>
+
+    <div class="flex gap-2 pt-2">
+      <button class="flex-1 rounded-lg bg-brand-red px-4 py-3 text-sm font-bold text-white hover:bg-brand-red-dark">Save Settings</button>
+      <a href="{% url 'dashboard' %}" class="rounded-lg bg-brand-ice px-4 py-3 text-sm font-bold text-brand-slate hover:bg-white">Cancel</a>
+    </div>
+  </section>
+</form>
+{% endblock %}

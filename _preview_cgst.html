@@ -1,0 +1,421 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>TAX INVOICE INF-0035</title>
+<style>
+  /* --------------------------------------------------------------------- #
+     Mandatory GST Tax Invoice layout — structure, section placement,
+     labels, columns and order follow Generic_GST_Invoice_Keyword_Template
+     exactly. Do not restructure.
+     # --------------------------------------------------------------------- */
+  @page { size: A4; margin: 8mm; }
+
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    font-family: "Segoe UI", Arial, Helvetica, sans-serif;
+    font-size: 10.5px;
+    line-height: 1.35;
+    color: #000;
+    background: #fff;
+  }
+  .sheet { width: 100%; }
+
+  h1.doc-title {
+    margin: 0 0 6px;
+    text-align: center;
+    font-size: 16px;
+    font-weight: 700;
+    letter-spacing: .5px;
+    text-transform: uppercase;
+  }
+
+  .box { border: 1.4px solid #000; }
+
+  /* ---------------- Page 1 : header ---------------- */
+  .top { display: flex; border: 1.4px solid #000; }
+  .company { flex: 0 0 44%; padding: 7px 9px; border-right: 1.4px solid #000; }
+  .meta { flex: 1; border-collapse: collapse; width: 56%; }
+  .meta td { border: .8px solid #000; padding: 3.5px 7px; vertical-align: top; }
+  .meta td.lbl { width: 47%; font-weight: 600; background: #fff; }
+  .meta td.val { font-weight: 400; }
+
+  .logo { margin-bottom: 4px; }
+  .logo img { max-height: 52px; max-width: 150px; display: block; }
+  .logo.placeholder {
+    display: inline-flex; align-items: center; justify-content: center;
+    min-width: 132px; min-height: 44px; border: 1px dashed #666;
+    color: #555; font-size: 10px;
+  }
+  .cname { font-size: 14px; font-weight: 700; margin-bottom: 3px; }
+  .cinfo { margin-bottom: 1.5px; }
+  .cinfo strong { font-weight: 600; }
+
+  /* ---------------- Page 1 : parties ---------------- */
+  .middle { display: flex; border: 1.4px solid #000; border-top: 0; }
+  .middle .col-left { flex: 0 0 44%; border-right: 1.4px solid #000; }
+  .middle .col-right { flex: 1; }
+  .block { border-bottom: .8px solid #000; padding: 5px 9px 6px; }
+  .middle .col-left .block:last-child,
+  .middle .col-right .block:last-child { border-bottom: 0; }
+  .block-title {
+    font-weight: 700; font-size: 10.5px; margin-bottom: 3px;
+    text-decoration: underline; text-underline-offset: 2px;
+  }
+  .block-body div { margin-bottom: 1.5px; }
+  .block-body .strong { font-weight: 700; }
+  .kv { display: flex; gap: 6px; }
+  .kv span.k { font-weight: 600; min-width: 168px; }
+
+  /* ---------------- Page 1 : line items ---------------- */
+  table.items { width: 100%; border-collapse: collapse; margin-top: -1.4px; }
+  table.items th, table.items td { border: .9px solid #000; padding: 4px 6px; vertical-align: top; }
+  table.items thead th {
+    background: #fff; font-weight: 700; text-align: center; font-size: 10px;
+  }
+  table.items td.num, table.items th.num { text-align: right; white-space: nowrap; }
+  table.items td.c-sl, table.items th.c-sl { text-align: center; width: 6%; }
+  table.items td.c-hsn, table.items th.c-hsn { text-align: center; width: 10%; }
+  table.items td.c-gst, table.items th.c-gst { text-align: center; width: 6%; }
+  table.items td.c-qty, table.items th.c-qty { text-align: center; width: 8%; }
+  table.items td.c-rate, table.items th.c-rate { text-align: right; width: 11%; }
+  table.items td.c-per, table.items th.c-per { text-align: center; width: 7%; }
+  table.items td.c-amt, table.items th.c-amt { text-align: right; width: 14%; }
+  table.items td.c-desc, table.items th.c-desc { width: 38%; }
+  table.items tbody td { height: 22px; }
+
+  /* ---------------- Page 1 : totals ---------------- */
+  .totals-area { display: flex; justify-content: stretch; margin-top: -1.4px; }
+  table.totals { border-collapse: collapse; width: 100%; }
+  table.totals td { border: .9px solid #000; padding: 5px 9px; }
+  table.totals td.lbl { font-weight: 600; }
+  table.totals td.val { text-align: right; font-weight: 700; white-space: nowrap; }
+  table.totals tr.grand td { font-weight: 800; background: #fff; }
+
+  /* ---------------- Page 1 : amount in words ---------------- */
+  .words {
+    display: flex; align-items: flex-start; justify-content: space-between;
+    border: 1.4px solid #000; border-top: 0; padding: 8px 9px;
+    font-size: 13px;
+  }
+  .words .lbl { font-weight: 700; margin-bottom: 4px; font-size: 12.5px; }
+  .words .words-text { font-weight: 700; font-size: 14.5px; max-width: 84%; }
+  .words .oe { font-weight: 700; white-space: nowrap; padding-top: 14px; font-size: 13px; }
+
+  /* ---------------- Page 2 ---------------- */
+  .page-break { page-break-before: always; break-before: page; height: 0; }
+
+  table.hsn { width: 100%; border-collapse: collapse; }
+  table.hsn th, table.hsn td { border: .9px solid #000; padding: 4px 6px; text-align: center; }
+  table.hsn thead th { font-weight: 700; background: #fff; font-size: 10px; }
+  table.hsn td.num, table.hsn th.num { text-align: right; white-space: nowrap; }
+  table.hsn tr.total td { font-weight: 700; }
+
+  .tax-words { margin-top: 8px; }
+  .tax-words div { margin-bottom: 3px; }
+
+  .bottom { display: flex; margin-top: 14px; gap: 18px; }
+  .bottom .bottom-left { flex: 1; }
+  .bottom .bottom-right { flex: 1; text-align: left; }
+  .bottom .block-title { margin-bottom: 5px; }
+  .bottom .declaration { text-align: justify; }
+  .seal { margin-top: 44px; font-weight: 600; }
+  .bottom-right .line { margin-bottom: 2px; }
+  .bottom-right .line strong { font-weight: 700; }
+  .for { margin-top: 34px; font-weight: 700; }
+  .sign { margin-top: 40px; font-weight: 600; }
+
+  .pdf-footer {
+    margin-top: 16px; border-top: 1.4px solid #000; padding-top: 5px;
+    text-align: center; font-size: 10px; font-weight: 600;
+  }
+
+  /* Screen preview only */
+  @media screen {
+    body { background: #eef3f6; padding: 16px; }
+    .sheet {
+      background: #fff; max-width: 210mm; margin: 0 auto; padding: 12mm;
+      box-shadow: 0 4px 18px rgba(41, 37, 44, .18);
+    }
+    .page-break { border-top: 2px dashed #c9d4dc; margin-top: 14px; padding-top: 8px; }
+    .page-break::after { content: "— page 2 —"; display: block; text-align: center; color: #94a3b8; font-size: 10px; }
+  }
+
+  @media print {
+    body { background: #fff; }
+    .sheet { max-width: none; padding: 0; box-shadow: none; }
+  }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+  
+  <h1 class="doc-title">TAX INVOICE</h1>
+
+  
+  <section class="top">
+    <div class="company">
+      <div class="logo">
+        <span class="placeholder">[COMPANY LOGO]</span>
+      </div>
+      <div class="cname">Infonusolutions</div>
+      <div class="cinfo">101, Sunrise Plaza, MG Road, Mumbai 400001, Maharashtra, India</div>
+      <div class="cinfo">+91 98765 43210</div>
+      <div class="cinfo"><strong>GSTIN / UIN:</strong> 27AABCI1234K1ZP</div>
+      <div class="cinfo"><strong>State Name &amp; Code:</strong> Maharashtra (33)</div>
+      <div class="cinfo">billing@infonusolutions.com</div>
+      <div class="cinfo">https://www.infonusolutions.com</div>
+    </div>
+
+    <table class="meta">
+      <tr><td class="lbl">Invoice No.</td><td class="val">INF-0035</td></tr>
+      <tr><td class="lbl">Dated</td><td class="val">27/10/2026</td></tr>
+      <tr><td class="lbl">Delivery Note</td><td class="val">DN-1034</td></tr>
+      <tr><td class="lbl">Mode / Terms of Payment</td><td class="val">Immediate</td></tr>
+      <tr><td class="lbl">Supplier's Ref.</td><td class="val">—</td></tr>
+      <tr><td class="lbl">Other Reference(s)</td><td class="val">—</td></tr>
+      <tr><td class="lbl">Buyer's Order No.</td><td class="val">PO-534</td></tr>
+      <tr><td class="lbl">Order Date</td><td class="val">27/10/2026</td></tr>
+    </table>
+  </section>
+
+  
+  <section class="middle">
+    <div class="col-left">
+      <div class="block">
+        <div class="block-title">Consignee</div>
+        <div class="block-body">
+          <div class="strong">Patel General Store</div>
+          <div>Station Road, Thane 400601</div>
+          <div><strong>GSTIN / UIN:</strong> —</div>
+          <div><strong>State Name &amp; Code:</strong> Maharashtra (27)</div>
+        </div>
+      </div>
+      <div class="block">
+        <div class="block-title">Buyer (if other than consignee)</div>
+        <div class="block-body">
+          
+            <div>—</div>
+          
+        </div>
+      </div>
+    </div>
+
+    <div class="col-right">
+      <div class="block">
+        <div class="block-title">Dispatch / Delivery Details</div>
+        <div class="block-body">
+          <div class="kv"><span class="k">Despatch Document Number</span><span>—</span></div>
+          <div class="kv"><span class="k">Delivery Note Date</span><span>27/10/2026</span></div>
+          <div class="kv"><span class="k">Despatched Through</span><span>—</span></div>
+          <div class="kv"><span class="k">Destination</span><span>Thane 400601</span></div>
+        </div>
+      </div>
+      <div class="block">
+        <div class="block-title">Terms &amp; Conditions</div>
+        <div class="block-body">1. Goods once sold will not be taken back or exchanged.<br>2. Interest @18% p.a. is charged on all overdue bills.<br>3. Subject to Mumbai jurisdiction.</div>
+      </div>
+      <div class="block">
+        <div class="block-title">Note</div>
+        <div class="block-body">—</div>
+      </div>
+    </div>
+  </section>
+
+  
+  <table class="items">
+    <thead>
+      <tr>
+        <th class="c-sl">Sl. No.</th>
+        <th class="c-desc">Description of Goods / Services</th>
+        <th class="c-hsn">HSN/SAC</th>
+        <th class="c-gst">GST</th>
+        <th class="c-qty">Qty</th>
+        <th class="c-rate">Rate</th>
+        <th class="c-per">Per</th>
+        <th class="c-amt">Amount</th>
+      </tr>
+    </thead>
+    <tbody>
+      
+      <tr>
+        <td class="c-sl">1</td>
+        <td class="c-desc">Annual Support &amp; Maintenance</td>
+        <td class="c-hsn">998516</td>
+        <td class="c-gst">18%</td>
+        <td class="c-qty num">1.00</td>
+        <td class="c-rate num">9,000.00</td>
+        <td class="c-per">Year</td>
+        <td class="c-amt num">9,000.00</td>
+      </tr>
+      
+      <tr>
+        <td class="c-sl">2</td>
+        <td class="c-desc">GST Billing Software License</td>
+        <td class="c-hsn">852349</td>
+        <td class="c-gst">18%</td>
+        <td class="c-qty num">1.00</td>
+        <td class="c-rate num">12,000.00</td>
+        <td class="c-per">License</td>
+        <td class="c-amt num">12,000.00</td>
+      </tr>
+      
+      <tr>
+        <td class="c-sl">3</td>
+        <td class="c-desc">Brochure Printing (A4, 4 color)</td>
+        <td class="c-hsn">491110</td>
+        <td class="c-gst">12%</td>
+        <td class="c-qty num">3.00</td>
+        <td class="c-rate num">1,500.00</td>
+        <td class="c-per">Pack</td>
+        <td class="c-amt num">4,500.00</td>
+      </tr>
+      
+      <tr>
+        <td class="c-sl">4</td>
+        <td class="c-desc">Laptop Charger 65W</td>
+        <td class="c-hsn">850440</td>
+        <td class="c-gst">18%</td>
+        <td class="c-qty num">1.00</td>
+        <td class="c-rate num">1,999.00</td>
+        <td class="c-per">Nos</td>
+        <td class="c-amt num">1,999.00</td>
+      </tr>
+      
+      
+    </tbody>
+  </table>
+
+  
+  <section class="totals-area">
+    <table class="totals">
+      <tr><td class="lbl">Taxable Amount / Subtotal</td><td class="val">27,499.00</td></tr>
+      <tr><td class="lbl">Output CGST 6% + 9%</td><td class="val">2,339.91</td></tr>
+      <tr><td class="lbl">Output SGST 6% + 9%</td><td class="val">2,339.91</td></tr>
+      <tr><td class="lbl">Output IGST — (if applicable)</td><td class="val">0.00</td></tr>
+      <tr><td class="lbl">Round Off (+/-)</td><td class="val">+0.18</td></tr>
+      <tr class="grand"><td class="lbl">GRAND TOTAL</td><td class="val">32,179.00</td></tr>
+    </table>
+  </section>
+
+  
+  <section class="words">
+    <div class="words-main">
+      <div class="lbl">Amount Chargeable (in words)</div>
+      <div class="words-text">Rupees Thirty Two Thousand One Hundred and Seventy Nine Only</div>
+    </div>
+    <div class="oe">E. &amp; O.E.</div>
+  </section>
+
+  
+  <div class="page-break"></div>
+
+  
+  <table class="hsn">
+    <thead>
+      <tr>
+        <th rowspan="2">HSN/SAC</th>
+        <th rowspan="2">Taxable Value</th>
+        <th colspan="2">Central Tax</th>
+        <th colspan="2">State Tax</th>
+        <th rowspan="2">Tax Total</th>
+      </tr>
+      <tr>
+        <th>Rate</th><th>Amount</th><th>Rate</th><th>Amount</th>
+      </tr>
+    </thead>
+    <tbody>
+      
+        
+        <tr>
+          <td>491110</td>
+          <td class="num">4,500.00</td>
+          <td class="num">6%</td>
+          <td class="num">270.00</td>
+          <td class="num">6%</td>
+          <td class="num">270.00</td>
+          <td class="num">540.00</td>
+        </tr>
+        
+      
+        
+        <tr>
+          <td>850440</td>
+          <td class="num">1,999.00</td>
+          <td class="num">9%</td>
+          <td class="num">179.91</td>
+          <td class="num">9%</td>
+          <td class="num">179.91</td>
+          <td class="num">359.82</td>
+        </tr>
+        
+      
+        
+        <tr>
+          <td>852349</td>
+          <td class="num">12,000.00</td>
+          <td class="num">9%</td>
+          <td class="num">1,080.00</td>
+          <td class="num">9%</td>
+          <td class="num">1,080.00</td>
+          <td class="num">2,160.00</td>
+        </tr>
+        
+      
+        
+        <tr>
+          <td>998516</td>
+          <td class="num">9,000.00</td>
+          <td class="num">9%</td>
+          <td class="num">810.00</td>
+          <td class="num">9%</td>
+          <td class="num">810.00</td>
+          <td class="num">1,620.00</td>
+        </tr>
+        
+      
+        
+        <tr class="total">
+          <td>Total</td>
+          <td class="num">27,499.00</td>
+          <td>—</td>
+          <td class="num">2,339.91</td>
+          <td>—</td>
+          <td class="num">2,339.91</td>
+          <td class="num">4,679.82</td>
+        </tr>
+        
+      
+    </tbody>
+  </table>
+
+  
+  <div class="tax-words">
+    <div><strong>Tax Amount (in words):</strong> Rupees Four Thousand Six Hundred and Seventy Nine and Eighty Two Paise Only</div>
+    <div><strong>Company PAN:</strong> AABCI1234K</div>
+  </div>
+
+  
+  <div class="bottom">
+    <div class="bottom-left">
+      <div class="block-title">Declaration</div>
+      <div class="declaration">We declare that this invoice shows the actual price of the goods and services described and that all particulars are true and correct.</div>
+      <div class="seal">Customer Seal and Signature</div>
+    </div>
+    <div class="bottom-right">
+      <div class="block-title">Company's Bank Details</div>
+      <div class="line"><strong>Bank Name:</strong> HDFC Bank</div>
+      <div class="line"><strong>A/c No.:</strong> 50200012345678</div>
+      <div class="line"><strong>Branch &amp; IFSC Code:</strong> Mumbai Fort / HDFC0000123</div>
+      <div class="for">For Infonusolutions</div>
+      <div class="sign">Authorised Signatory</div>
+    </div>
+  </div>
+
+  <div class="pdf-footer">This is a Computer Generated Invoice</div>
+
+</div>
+</body>
+</html>

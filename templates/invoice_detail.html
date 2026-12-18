@@ -1,0 +1,267 @@
+{% extends "base.html" %}
+{% load billing_extras %}
+{% block title %}{{ invoice.invoice_number }}{% endblock %}
+
+{% block content %}
+<div class="mb-5 flex flex-wrap items-center justify-between gap-3">
+  <div>
+    <div class="flex items-center gap-3">
+      <h1 class="text-2xl font-extrabold tracking-tight text-brand-slate">{{ invoice.invoice_number }}</h1>
+      <span class="rounded-full px-3 py-1 text-xs font-bold
+        {% if invoice.payment_status == 'Paid' %}bg-emerald-100 text-emerald-700{% elif invoice.payment_status == 'Partial' %}bg-amber-100 text-amber-700{% else %}bg-brand-red/10 text-brand-red{% endif %}">
+        {{ invoice.payment_mode }} · {% if invoice.payment_status == 'Partial' %}Partially Paid{% else %}{{ invoice.payment_status }}{% endif %}
+      </span>
+      <span class="rounded-full bg-brand-ice px-3 py-1 text-xs font-bold text-brand-slate">
+        {% if invoice.same_state %}Intra-state (CGST + SGST){% else %}Inter-state (IGST){% endif %}
+      </span>
+    </div>
+    <p class="text-sm text-brand-charcoal/70">Dated {{ invoice.invoice_date|date:"d M Y" }} · {{ items|length }} item{{ items|length|pluralize }}</p>
+  </div>
+
+  <div class="flex flex-wrap gap-2">
+    <a href="{% url 'invoice_pdf' invoice.pk %}?download=1"
+       class="rounded-lg bg-brand-slate px-4 py-2.5 text-sm font-bold text-white hover:bg-brand-slate-dark">Download PDF</a>
+    <a href="{% url 'invoice_pdf' invoice.pk %}" target="_blank"
+       class="rounded-lg bg-white px-4 py-2.5 text-sm font-bold text-brand-slate ring-1 ring-brand-slate/30 hover:bg-brand-ice">Open PDF</a>
+    <a href="{{ whatsapp_url }}" target="_blank" rel="noopener"
+       data-share-pdf="{% url 'invoice_pdf' invoice.pk %}"
+       data-share-name="{{ invoice.invoice_number }}"
+       data-share-title="{{ invoice.invoice_number }}"
+       class="rounded-lg px-4 py-2.5 text-sm font-bold text-white" style="background:#25D366">Send on WhatsApp</a>
+    <form method="post" action="{% url 'invoice_delete' invoice.pk %}" class="inline"
+          onsubmit="return confirm('Delete {{ invoice.invoice_number }}? This cannot be undone.');">
+      {% csrf_token %}
+      <button type="submit" class="rounded-lg bg-brand-red px-4 py-2.5 text-sm font-bold text-white hover:bg-brand-red-dark">Delete</button>
+    </form>
+  </div>
+</div>
+
+<div class="grid grid-cols-1 gap-5 lg:grid-cols-3">
+  <div class="space-y-5 lg:col-span-2">
+    {# ---- Line items ---- #}
+    <div class="overflow-hidden rounded-xl border border-brand-slate/15 bg-white shadow-sm">
+      <div class="bg-brand-slate px-4 py-3 text-sm font-bold uppercase tracking-wide text-white">Line Items</div>
+      <div class="overflow-x-auto">
+        <table class="w-full text-sm">
+          <thead>
+            <tr class="bg-brand-ice text-left text-xs font-bold uppercase tracking-wide text-brand-slate">
+              <th class="px-3 py-2.5">Sl.</th>
+              <th class="px-3 py-2.5">Description</th>
+              <th class="px-3 py-2.5">HSN/SAC</th>
+              <th class="px-3 py-2.5">GST</th>
+              <th class="px-3 py-2.5 text-right">Qty</th>
+              <th class="px-3 py-2.5 text-right">Rate</th>
+              <th class="px-3 py-2.5">Per</th>
+              <th class="px-3 py-2.5 text-right">Amount</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-brand-slate/10">
+            {% for item in items %}
+            <tr class="hover:bg-brand-ice/70">
+              <td class="px-3 py-2.5 text-brand-charcoal/70">{{ forloop.counter }}</td>
+              <td class="px-3 py-2.5 font-medium">{{ item.description }}</td>
+              <td class="px-3 py-2.5">{{ item.hsn_sac|default:'—' }}</td>
+              <td class="px-3 py-2.5">{{ item.gst_rate }}%</td>
+              <td class="px-3 py-2.5 text-right">{{ item.qty }}</td>
+              <td class="px-3 py-2.5 text-right">{{ item.unit_price|inr }}</td>
+              <td class="px-3 py-2.5">{{ item.unit }}</td>
+              <td class="px-3 py-2.5 text-right font-bold">{{ item.amount|inr }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    {# ---- HSN tax breakdown ---- #}
+    <div class="overflow-hidden rounded-xl border border-brand-slate/15 bg-white shadow-sm">
+      <div class="bg-brand-slate px-4 py-3 text-sm font-bold uppercase tracking-wide text-white">HSN/SAC Tax Summary</div>
+      <div class="overflow-x-auto">
+        <table class="w-full text-sm">
+          <thead>
+            <tr class="bg-brand-ice text-xs font-bold uppercase tracking-wide text-brand-slate">
+              <th class="px-3 py-2.5" rowspan="2">HSN/SAC</th>
+              <th class="px-3 py-2.5 text-right" rowspan="2">Taxable Value</th>
+              <th class="px-3 py-2.5 text-center" colspan="2">Central Tax</th>
+              <th class="px-3 py-2.5 text-center" colspan="2">State Tax</th>
+              <th class="px-3 py-2.5 text-right" rowspan="2">Tax Total</th>
+            </tr>
+            <tr class="bg-brand-ice text-xs font-bold uppercase tracking-wide text-brand-slate">
+              <th class="px-3 py-1.5 text-center">Rate</th>
+              <th class="px-3 py-1.5 text-right">Amount</th>
+              <th class="px-3 py-1.5 text-center">Rate</th>
+              <th class="px-3 py-1.5 text-right">Amount</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-brand-slate/10">
+            {% for row in hsn_groups %}
+              {% if row.is_total %}
+              <tr class="bg-brand-ice font-bold">
+                <td class="px-3 py-2.5">Total</td>
+                <td class="px-3 py-2.5 text-right">{{ row.taxable|inr }}</td>
+                <td class="px-3 py-2.5 text-center">—</td>
+                <td class="px-3 py-2.5 text-right">{{ row.central_amount|inr }}</td>
+                <td class="px-3 py-2.5 text-center">—</td>
+                <td class="px-3 py-2.5 text-right">{{ row.state_amount|inr }}</td>
+                <td class="px-3 py-2.5 text-right">{{ row.tax_total|inr }}</td>
+              </tr>
+              {% else %}
+              <tr>
+                <td class="px-3 py-2.5">{{ row.hsn_sac|default:'—' }}</td>
+                <td class="px-3 py-2.5 text-right">{{ row.taxable|inr }}</td>
+                <td class="px-3 py-2.5 text-center">{% if row.central_rate %}{{ row.central_rate|rate_fmt }}%{% else %}—{% endif %}</td>
+                <td class="px-3 py-2.5 text-right">{{ row.central_amount|inr }}</td>
+                <td class="px-3 py-2.5 text-center">{% if row.state_rate %}{{ row.state_rate|rate_fmt }}%{% else %}—{% endif %}</td>
+                <td class="px-3 py-2.5 text-right">{{ row.state_amount|inr }}</td>
+                <td class="px-3 py-2.5 text-right">{{ row.tax_total|inr }}</td>
+              </tr>
+              {% endif %}
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      <div class="border-t border-brand-slate/10 px-4 py-3 text-sm">
+        <div><span class="font-bold">Tax Amount (in words):</span> {{ invoice.tax_in_words }}</div>
+        <div class="mt-1"><span class="font-bold">Company PAN:</span> {{ company.pan|default:'—' }}</div>
+      </div>
+    </div>
+  </div>
+
+  {# ---- Side: totals, parties, metadata ---- #}
+  <div class="space-y-5">
+    {% if invoice.payment_status != 'Paid' %}
+    {# ---- Record a payment against a Due / Partially Paid bill ---- #}
+    <div class="rounded-xl border-2 {% if invoice.is_overdue %}border-brand-red/40{% else %}border-brand-slate/15{% endif %} bg-white p-4 shadow-sm">
+      <div class="mb-3 flex items-center justify-between">
+        <h2 class="text-sm font-bold uppercase tracking-wide text-brand-slate">Payment</h2>
+        <span class="rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wide
+          {% if invoice.payment_status == 'Partial' %}bg-amber-100 text-amber-700 ring-1 ring-amber-300{% else %}bg-brand-red/10 text-brand-red{% endif %}">
+          {% if invoice.payment_status == 'Partial' %}Partially Paid{% else %}Due{% endif %}
+        </span>
+      </div>
+      <dl class="space-y-1.5 text-sm">
+        {% if invoice.due_date %}
+        <div class="flex justify-between">
+          <dt class="text-brand-charcoal/70">Due date</dt>
+          <dd class="font-semibold {% if invoice.is_overdue %}text-brand-red{% endif %}">
+            {{ invoice.due_date|date:"d M Y" }}{% if invoice.is_overdue %} · overdue{% endif %}
+          </dd>
+        </div>
+        {% endif %}
+        <div class="flex justify-between"><dt class="text-brand-charcoal/70">Amount paid</dt><dd class="font-semibold text-emerald-600">&#8377;{{ invoice.amount_paid|inr }}</dd></div>
+        <div class="flex items-center justify-between border-t-2 border-brand-slate pt-2">
+          <dt class="font-extrabold uppercase text-brand-slate">Balance due</dt>
+          <dd class="text-lg font-extrabold text-brand-red">&#8377;{{ invoice.balance_due|inr }}</dd>
+        </div>
+      </dl>
+
+      <form method="post" action="{% url 'invoice_payment' invoice.pk %}" class="mt-3 border-t border-brand-slate/15 pt-3">
+        {% csrf_token %}
+        <label class="block text-xs font-bold text-brand-charcoal/70">Record payment (balance &#8377;{{ invoice.balance_due|inr }})
+          <input type="number" name="amount" step="0.01" min="0.01" max="{{ invoice.balance_due }}" value="{{ invoice.balance_due }}"
+                 required
+                 class="mt-1 w-full rounded-lg border border-brand-slate/25 bg-brand-ice/40 px-3 py-2 text-sm outline-none focus:border-brand-red">
+        </label>
+        <p class="mt-1.5 text-[11px] leading-snug text-brand-charcoal/60">
+          Paying the full balance marks this bill <strong>Paid</strong>; a part payment keeps it
+          <strong>Partially Paid</strong> with the remaining balance shown.
+        </p>
+        <button type="submit"
+                class="mt-2 w-full rounded-lg bg-brand-slate px-4 py-2.5 text-sm font-bold text-white hover:bg-brand-slate-dark">
+          Save payment
+        </button>
+      </form>
+    </div>
+    {% endif %}
+
+    <div class="rounded-xl border border-brand-slate/15 bg-white p-4 shadow-sm">
+      <h2 class="mb-3 text-sm font-bold uppercase tracking-wide text-brand-slate">Totals</h2>
+      <dl class="space-y-1.5 text-sm">
+        <div class="flex justify-between"><dt class="text-brand-charcoal/70">Taxable Amount / Subtotal</dt><dd class="font-semibold">{{ invoice.subtotal|inr }}</dd></div>
+        <div class="flex justify-between"><dt class="text-brand-charcoal/70">Output CGST</dt><dd class="font-semibold">{{ invoice.cgst_amount|inr }}</dd></div>
+        <div class="flex justify-between"><dt class="text-brand-charcoal/70">Output SGST</dt><dd class="font-semibold">{{ invoice.sgst_amount|inr }}</dd></div>
+        <div class="flex justify-between"><dt class="text-brand-charcoal/70">Output IGST</dt><dd class="font-semibold">{{ invoice.igst_display|inr }}</dd></div>
+        <div class="flex justify-between"><dt class="text-brand-charcoal/70">Round Off (+/-)</dt><dd class="font-semibold">{{ invoice.round_off|inr }}</dd></div>
+        <div class="flex items-center justify-between border-t-2 border-brand-slate pt-2">
+          <dt class="font-extrabold uppercase text-brand-slate">Grand Total</dt>
+          <dd class="text-xl font-extrabold text-brand-red">&#8377;{{ invoice.total_amount|inr }}</dd>
+        </div>
+      </dl>
+      <p class="mt-2 text-[11px] italic leading-snug text-brand-charcoal/70"><span class="font-bold not-italic">Amount Chargeable (in words):</span> {{ invoice.amount_in_words }}</p>
+      <p class="mt-2 text-[11px] text-brand-charcoal/60">Profit on this invoice: <span class="font-bold text-emerald-600">&#8377;{{ invoice.profit|inr }}</span></p>
+    </div>
+
+    <div class="rounded-xl border border-brand-slate/15 bg-white p-4 shadow-sm">
+      <h2 class="mb-3 text-sm font-bold uppercase tracking-wide text-brand-slate">Consignee</h2>
+      <div class="text-sm">
+        <div class="font-bold">{{ invoice.consignee_name }}</div>
+        <div class="whitespace-pre-line text-brand-charcoal/70">{{ invoice.consignee_address|default:'—' }}</div>
+        <div class="mt-1 text-brand-charcoal/70">GSTIN / UIN: <span class="font-semibold text-brand-slate">{{ invoice.consignee_gstin|default:'—' }}</span></div>
+        <div class="text-brand-charcoal/70">State: <span class="font-semibold text-brand-slate">{{ invoice.consignee_state_label|default:'—' }}</span></div>
+      </div>
+      {% if invoice.has_buyer %}
+      <h2 class="mb-2 mt-4 text-sm font-bold uppercase tracking-wide text-brand-slate">Buyer</h2>
+      <div class="text-sm">
+        <div class="font-bold">{{ invoice.buyer_name }}</div>
+        <div class="whitespace-pre-line text-brand-charcoal/70">{{ invoice.buyer_address|default:'—' }}</div>
+        <div class="mt-1 text-brand-charcoal/70">GSTIN / UIN: <span class="font-semibold text-brand-slate">{{ invoice.buyer_gstin|default:'—' }}</span></div>
+        <div class="text-brand-charcoal/70">State: <span class="font-semibold text-brand-slate">{{ invoice.buyer_state_label|default:'—' }}</span></div>
+      </div>
+      {% endif %}
+    </div>
+
+    <div class="rounded-xl border border-brand-slate/15 bg-white p-4 shadow-sm">
+      <h2 class="mb-3 text-sm font-bold uppercase tracking-wide text-brand-slate">Invoice Details</h2>
+      <dl class="space-y-1.5 text-sm">
+        <div class="flex justify-between gap-3">
+          <dt class="text-brand-charcoal/70">Payment Status</dt>
+          <dd class="text-right font-bold
+            {% if invoice.payment_status == 'Paid' %}text-emerald-600{% elif invoice.payment_status == 'Partial' %}text-amber-600{% else %}text-brand-red{% endif %}">
+            {% if invoice.payment_status == 'Partial' %}Partially Paid{% else %}{{ invoice.payment_status }}{% endif %}
+          </dd>
+        </div>
+        {% if invoice.due_date %}
+        <div class="flex justify-between gap-3">
+          <dt class="text-brand-charcoal/70">Due Date</dt>
+          <dd class="text-right font-medium {% if invoice.is_overdue %}font-bold text-brand-red{% endif %}">
+            {{ invoice.due_date|date:"d/m/Y" }}{% if invoice.is_overdue %} (overdue){% endif %}
+          </dd>
+        </div>
+        {% endif %}
+        <div class="flex justify-between gap-3"><dt class="text-brand-charcoal/70">Amount Paid</dt><dd class="text-right font-medium">{{ invoice.amount_paid|inr }}</dd></div>
+        {% if invoice.balance_due %}
+        <div class="flex justify-between gap-3"><dt class="text-brand-charcoal/70">Balance Due</dt><dd class="text-right font-bold text-brand-red">{{ invoice.balance_due|inr }}</dd></div>
+        {% endif %}
+        <div class="flex justify-between gap-3"><dt class="text-brand-charcoal/70">Delivery Note</dt><dd class="text-right font-medium">{{ invoice.delivery_note|default:'—' }}</dd></div>
+        <div class="flex justify-between gap-3"><dt class="text-brand-charcoal/70">Mode / Terms</dt><dd class="text-right font-medium">{% if invoice.payment_mode %}{{ invoice.payment_mode }}{% if invoice.payment_terms %} · {% endif %}{% endif %}{{ invoice.payment_terms|default:'' }}{% if not invoice.payment_mode and not invoice.payment_terms %}—{% endif %}</dd></div>
+        <div class="flex justify-between gap-3"><dt class="text-brand-charcoal/70">Supplier's Ref.</dt><dd class="text-right font-medium">{{ invoice.supplier_ref|default:'—' }}</dd></div>
+        <div class="flex justify-between gap-3"><dt class="text-brand-charcoal/70">Other Ref(s)</dt><dd class="text-right font-medium">{{ invoice.other_references|default:'—' }}</dd></div>
+        <div class="flex justify-between gap-3"><dt class="text-brand-charcoal/70">Buyer's Order No.</dt><dd class="text-right font-medium">{{ invoice.buyer_order_no|default:'—' }}</dd></div>
+        <div class="flex justify-between gap-3"><dt class="text-brand-charcoal/70">Order Date</dt><dd class="text-right font-medium">{{ invoice.order_date|date:"d/m/Y"|default:'—' }}</dd></div>
+      </dl>
+      <h2 class="mb-2 mt-4 text-sm font-bold uppercase tracking-wide text-brand-slate">Dispatch / Delivery</h2>
+      <dl class="space-y-1.5 text-sm">
+        <div class="flex justify-between gap-3"><dt class="text-brand-charcoal/70">Despatch Doc No.</dt><dd class="text-right font-medium">{{ invoice.despatch_doc_number|default:'—' }}</dd></div>
+        <div class="flex justify-between gap-3"><dt class="text-brand-charcoal/70">Delivery Note Date</dt><dd class="text-right font-medium">{{ invoice.delivery_note_date|date:"d/m/Y"|default:'—' }}</dd></div>
+        <div class="flex justify-between gap-3"><dt class="text-brand-charcoal/70">Despatched Through</dt><dd class="text-right font-medium">{{ invoice.despatched_through|default:'—' }}</dd></div>
+        <div class="flex justify-between gap-3"><dt class="text-brand-charcoal/70">Destination</dt><dd class="text-right font-medium">{{ invoice.destination|default:'—' }}</dd></div>
+      </dl>
+      {% if invoice.terms_conditions %}
+      <h2 class="mb-1 mt-4 text-sm font-bold uppercase tracking-wide text-brand-slate">Terms &amp; Conditions</h2>
+      <p class="whitespace-pre-line text-sm text-brand-charcoal/70">{{ invoice.terms_conditions }}</p>
+      {% endif %}
+      {% if invoice.notes %}
+      <h2 class="mb-1 mt-4 text-sm font-bold uppercase tracking-wide text-brand-slate">Note</h2>
+      <p class="whitespace-pre-line text-sm text-brand-charcoal/70">{{ invoice.notes }}</p>
+      {% endif %}
+    </div>
+
+    <div class="rounded-xl border border-brand-slate/15 bg-white p-4 shadow-sm">
+      <h2 class="mb-3 text-sm font-bold uppercase tracking-wide text-brand-slate">Preview</h2>
+      <iframe src="{% url 'invoice_pdf' invoice.pk %}" title="Invoice PDF preview"
+              class="h-96 w-full rounded-lg border border-brand-slate/20 bg-white"></iframe>
+      <p class="mt-2 text-[11px] text-brand-charcoal/60">Rendered with {{ pdf_engine }} using the mandatory GST Tax Invoice layout.</p>
+    </div>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,60 @@
+{# In-app PDF viewer modal — opened by any element with data-pdf-url #}
+{# Optional attrs: data-pdf-title, data-pdf-download, data-pdf-whatsapp #}
+<div id="pdfModal" class="fixed inset-0 z-50 hidden" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="pdfModalTitle">
+  <div class="absolute inset-0 bg-brand-charcoal/70 backdrop-blur-sm" data-pdf-close></div>
+
+  <div class="absolute inset-0 flex flex-col overflow-hidden bg-white shadow-2xl sm:inset-3 md:inset-6 lg:inset-10 sm:rounded-xl">
+    {# ---- Sticky toolbar: Slate Navy #33425B ---- #}
+    <div class="sticky top-0 z-10 flex shrink-0 flex-wrap items-center gap-2 bg-brand-slate px-3 py-2.5 text-white shadow-md sm:px-4">
+      <span id="pdfModalTitle" class="mr-auto max-w-[30vw] truncate text-sm font-extrabold tracking-tight sm:text-base">Document</span>
+
+      <div class="flex items-center gap-1 rounded-lg bg-white/10 p-1 ring-1 ring-white/20">
+        <button type="button" data-pdf-zoom="out" aria-label="Zoom out"
+                class="h-8 w-8 rounded-md text-lg font-bold leading-none hover:bg-white/20">&minus;</button>
+        <span id="pdfZoomLabel" class="min-w-14 text-center text-xs font-bold tabular-nums">100%</span>
+        <button type="button" data-pdf-zoom="in" aria-label="Zoom in"
+                class="h-8 w-8 rounded-md text-lg font-bold leading-none hover:bg-white/20">+</button>
+        <button type="button" data-pdf-zoom="fit" aria-label="Fit width"
+                class="h-8 rounded-md px-2 text-xs font-bold hover:bg-white/20">Fit</button>
+      </div>
+
+      <span id="pdfPageInfo" class="rounded-md bg-white/10 px-2.5 py-1.5 text-xs font-bold tabular-nums ring-1 ring-white/20">Page — of —</span>
+
+      <button type="button" data-pdf-print
+              class="hidden h-9 items-center gap-1.5 rounded-md bg-white/10 px-3 text-xs font-bold ring-1 ring-white/20 hover:bg-white/20 sm:inline-flex">
+        <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 9V4h12v5M6 18H4v-6h16v6h-2M8 14h8v6H8z"/></svg>
+        Print
+      </button>
+
+      <a data-pdf-download href="#" download
+         class="inline-flex h-9 items-center gap-1.5 rounded-md bg-brand-red px-3 text-xs font-bold text-white shadow-sm hover:bg-brand-red-dark">
+        <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 3v12m0 0l-4-4m4 4l4-4M4 19h16"/></svg>
+        Download PDF
+      </a>
+
+      <a data-pdf-whatsapp href="#" target="_blank" rel="noopener"
+         class="inline-flex h-9 items-center gap-1.5 rounded-md bg-white/10 px-3 text-xs font-bold ring-1 ring-white/20 hover:bg-white/20">
+        <svg class="h-4 w-4" fill="currentColor" viewBox="0 0 24 24"><path d="M12.04 2C6.58 2 2.13 6.45 2.13 11.91c0 1.75.46 3.46 1.32 4.96L2 22l5.25-1.38a9.9 9.9 0 004.79 1.22h.01c5.46 0 9.91-4.45 9.91-9.91 0-2.65-1.03-5.14-2.9-7.01A9.82 9.82 0 0012.04 2zm0 18.15c-1.48 0-2.93-.4-4.2-1.15l-.3-.18-3.12.82.83-3.04-.2-.31a8.21 8.21 0 01-1.26-4.38c0-4.54 3.7-8.23 8.25-8.23 2.2 0 4.27.86 5.83 2.41a8.19 8.19 0 012.41 5.83c0 4.54-3.7 8.23-8.24 8.23zm4.52-6.16c-.25-.13-1.47-.72-1.7-.8-.23-.09-.39-.13-.56.12-.16.25-.64.8-.79.97-.14.16-.29.19-.54.06-.25-.12-1.05-.39-2-1.23-.74-.66-1.24-1.47-1.38-1.72-.15-.25-.02-.38.11-.51.11-.11.25-.29.37-.44.13-.14.17-.25.25-.41.08-.17.04-.31-.02-.44-.06-.12-.56-1.34-.76-1.84-.2-.48-.4-.42-.56-.43h-.48c-.16 0-.44.06-.66.31-.23.25-.86.85-.86 2.07 0 1.22.89 2.4 1.01 2.56.13.17 1.75 2.67 4.23 3.74.59.26 1.05.41 1.41.52.59.19 1.13.16 1.56.1.47-.07 1.47-.6 1.68-1.18.21-.58.21-1.07.14-1.18-.06-.1-.22-.16-.47-.29z"/></svg>
+        WhatsApp
+      </a>
+
+      <button type="button" data-pdf-close aria-label="Close viewer"
+              class="inline-flex h-9 w-9 items-center justify-center rounded-md bg-white/10 text-lg font-bold ring-1 ring-white/20 hover:bg-brand-red">
+        &times;
+      </button>
+    </div>
+
+    {# ---- Rendered pages ---- #}
+    <div id="pdfScroll" class="relative flex-1 overflow-auto bg-brand-slate/20 p-2 sm:p-4">
+      <div id="pdfPages" class="mx-auto flex w-fit flex-col items-center gap-3 sm:gap-5"></div>
+      <div id="pdfLoading" class="absolute inset-0 flex flex-col items-center justify-center gap-3 text-brand-slate">
+        <span class="h-10 w-10 animate-spin rounded-full border-4 border-brand-slate/25 border-t-brand-red"></span>
+        <span class="text-sm font-bold">Loading PDF…</span>
+      </div>
+      <div id="pdfError" class="absolute inset-0 hidden flex-col items-center justify-center gap-2 text-center text-sm font-bold text-brand-red">
+        <span>Could not render this PDF.</span>
+        <a data-pdf-download href="#" class="rounded-md bg-brand-red px-3 py-2 text-white">Download instead</a>
+      </div>
+    </div>
+  </div>
+</div>

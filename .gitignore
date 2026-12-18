@@ -1,0 +1,20 @@
+# Secrets — never commit
+.env
+
+# Local/runtime artefacts
+db.sqlite3
+__pycache__/
+*.pyc
+*.log
+
+# Build output (regenerate with `manage.py collectstatic`)
+staticfiles/
+
+# Python
+venv/
+.venv/
+
+# Generated document PDFs (regenerated from the app on demand) — the company
+# logo under media/logos/ IS committed, that is the only file kept here.
+media/invoices/
+media/qtn/

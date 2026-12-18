@@ -1,0 +1,284 @@
+{% extends "base.html" %}
+{% load static billing_extras %}
+{% block title %}Billing (POS){% endblock %}
+
+{% block content %}
+<div id="posApp"
+     data-company-state-code="{{ company_state_code }}"
+     data-company-state-name="{{ company_state_name }}"
+     data-today="{{ today }}"
+     data-csrf="{{ csrf_token }}">
+
+  <div class="mb-4 flex flex-wrap items-end justify-between gap-3">
+    <div>
+      <h1 class="text-2xl font-extrabold tracking-tight text-brand-slate">Billing (POS)</h1>
+      <p class="text-sm text-brand-charcoal/70">
+        Tap an item to add it to the bill — totals update instantly.
+        <span class="ml-1 font-semibold text-brand-slate">
+          Next bill no: <span id="nextBillNo" class="font-mono">{{ next_invoice_number }}</span>
+        </span>
+      </p>
+    </div>
+    <div class="flex items-center gap-2 text-sm">
+      <span class="rounded-lg bg-white px-3 py-2 font-semibold text-brand-slate shadow-sm ring-1 ring-brand-slate/10">
+        Taxable: <span id="stateBadge" class="font-bold">—</span>
+      </span>
+    </div>
+  </div>
+
+  <div class="grid grid-cols-1 gap-5 lg:grid-cols-5">
+
+    {# ============================ CATALOGUE ============================ #}
+    <section class="lg:col-span-3">
+      <div class="rounded-xl border border-brand-slate/15 bg-white p-4 shadow-sm">
+        <div class="flex flex-col gap-3">
+          <div class="relative w-full">
+            <input id="itemSearch" type="search" placeholder="Search items by name, HSN or category…"
+                   class="w-full rounded-lg border border-brand-slate/25 bg-brand-ice/40 px-4 py-2.5 pl-10 text-sm outline-none focus:border-brand-red focus:ring-2 focus:ring-brand-red/30">
+            <svg class="pointer-events-none absolute left-3 top-2.5 h-5 w-5 text-brand-charcoal/50" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" d="M21 21l-4.3-4.3M17 11a6 6 0 11-12 0 6 6 0 0112 0z"/></svg>
+          </div>
+          <div id="categoryChips" class="flex flex-wrap gap-1.5 text-xs"></div>
+        </div>
+
+        <div id="productGrid" class="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">
+          {% for p in products %}
+          <button type="button"
+                  class="product-card group flex flex-col rounded-lg border border-brand-slate/15 bg-white p-3 text-left transition hover:-translate-y-0.5 hover:border-brand-red hover:shadow-md active:translate-y-0"
+                  data-id="{{ p.id }}" data-name="{{ p.name }}" data-hsn="{{ p.hsn_sac }}"
+                  data-gst="{{ p.gst_rate }}" data-unit="{{ p.unit }}" data-rate="{{ p.selling_price }}"
+                  data-cost="{{ p.cost_price }}" data-category="{{ p.category }}">
+            <span class="flex items-start justify-between gap-1">
+              <span class="text-sm font-bold leading-tight text-brand-slate group-hover:text-brand-red">{{ p.name }}</span>
+              <span class="shrink-0 rounded bg-brand-ice px-1.5 py-0.5 text-[10px] font-bold text-brand-slate">{{ p.gst_rate }}%</span>
+            </span>
+            <span class="mt-1 truncate text-[11px] text-brand-charcoal/60">{{ p.category|default:p.hsn_sac|default:"Item" }}</span>
+            <span class="mt-2 flex items-end justify-between">
+              <span class="text-base font-extrabold text-brand-red">&#8377;{{ p.selling_price|inr }}</span>
+              <span class="text-[10px] text-brand-charcoal/50">{{ p.unit }}</span>
+            </span>
+          </button>
+          {% empty %}
+          <div class="col-span-full rounded-lg bg-brand-ice/60 p-6 text-center text-sm text-brand-charcoal/70">
+            No items yet. <a href="{% url 'items' %}" class="font-bold text-brand-red hover:underline">Add products/services</a> to start billing.
+          </div>
+          {% endfor %}
+        </div>
+        <p id="noResults" class="hidden mt-4 rounded-lg bg-brand-ice/60 p-4 text-center text-sm text-brand-charcoal/70">No matching items.</p>
+      </div>
+    </section>
+
+    {# ============================ BILL PANEL ============================ #}
+    <aside class="lg:col-span-2">
+      <div class="space-y-4 lg:sticky lg:top-20">
+
+        {# ---- Success actions (shown after Generate Bill) ---- #}
+        <div id="billSuccess" class="hidden rounded-xl border-2 border-emerald-500 bg-emerald-50 p-4 shadow-sm">
+          <div class="flex items-center justify-between">
+            <div>
+              <div class="text-xs font-bold uppercase tracking-wide text-emerald-600">Invoice created</div>
+              <div id="successNumber" class="text-lg font-extrabold text-brand-slate">—</div>
+            </div>
+            <div class="text-right text-sm font-bold text-emerald-700">&#8377; <span id="successTotal">0.00</span></div>
+          </div>
+          <div class="mt-3 grid grid-cols-2 gap-2">
+            <button type="button" id="btnViewPdf"
+                    data-pdf-url="#" data-pdf-title=""
+                    class="rounded-lg bg-brand-red px-3 py-2.5 text-center text-xs font-bold text-white hover:bg-brand-red-dark">View PDF</button>
+            <a id="btnDownloadPdf" href="#" target="_blank" class="rounded-lg bg-brand-slate px-3 py-2.5 text-center text-xs font-bold text-white hover:bg-brand-slate-dark">Download PDF</a>
+            <a id="btnWhatsapp" href="#" target="_blank" rel="noopener" class="rounded-lg px-3 py-2.5 text-center text-xs font-bold text-white" style="background:#25D366">Send on WhatsApp</a>
+            <a id="btnViewInvoice" href="#" class="rounded-lg bg-white px-3 py-2.5 text-center text-xs font-bold text-brand-slate ring-1 ring-brand-slate/30 hover:bg-brand-ice">View invoice</a>
+            <button type="button" id="btnNewBill" class="col-span-2 rounded-lg bg-brand-charcoal px-3 py-2.5 text-center text-xs font-bold text-white hover:bg-brand-slate">New bill</button>
+          </div>
+        </div>
+
+        {# ---- Cart ---- #}
+        <div class="rounded-xl border border-brand-slate/15 bg-white shadow-sm">
+          <div class="flex items-center justify-between bg-brand-slate px-4 py-3">
+            <h2 class="text-sm font-bold uppercase tracking-wide text-white">Current Bill</h2>
+            <span id="cartCount" class="rounded-full bg-white/15 px-2 py-0.5 text-xs font-bold text-white">0 items</span>
+          </div>
+          <div id="cartList" class="max-h-72 divide-y divide-brand-slate/10 overflow-y-auto">
+            <div id="cartEmpty" class="p-4 text-center text-sm text-brand-charcoal/60">Tap an item to add it here.</div>
+          </div>
+        </div>
+
+        {# ---- Consignee / Buyer ---- #}
+        <div class="rounded-xl border border-brand-slate/15 bg-white p-4 shadow-sm">
+          <h2 class="mb-3 text-sm font-bold uppercase tracking-wide text-brand-slate">Consignee / Buyer</h2>
+
+          <label class="mb-2 block text-xs font-bold text-brand-charcoal/70">Select customer
+            <select id="customerSelect" class="mt-1 w-full rounded-lg border border-brand-slate/25 bg-brand-ice/40 px-3 py-2 text-sm outline-none focus:border-brand-red">
+              <option value="">— Walk-in customer —</option>
+              {% for c in customers %}
+              <option value="{{ c.pk }}" data-name="{{ c.name }}" data-address="{{ c.address }}"
+                      data-gstin="{{ c.gstin }}" data-state-name="{{ c.state_name }}" data-state-code="{{ c.state_code }}">
+                {{ c.name }}{% if c.phone %} · {{ c.phone }}{% endif %}
+              </option>
+              {% endfor %}
+            </select>
+          </label>
+
+          <label class="mb-2 block text-xs font-bold text-brand-charcoal/70">Customer / Consignee Name *
+            <input id="cName" type="text" required placeholder="e.g. Acme Traders"
+                   class="mt-1 w-full rounded-lg border border-brand-slate/25 bg-brand-ice/40 px-3 py-2 text-sm outline-none focus:border-brand-red">
+          </label>
+          <label class="mb-2 block text-xs font-bold text-brand-charcoal/70">Customer Address
+            <textarea id="cAddress" rows="2" placeholder="Billing / shipping address"
+                      class="mt-1 w-full rounded-lg border border-brand-slate/25 bg-brand-ice/40 px-3 py-2 text-sm outline-none focus:border-brand-red"></textarea>
+          </label>
+          <div class="grid grid-cols-2 gap-2">
+            <label class="block text-xs font-bold text-brand-charcoal/70">GSTIN / UIN
+              <input id="cGstin" type="text" placeholder="27ABCDE1234F1Z5"
+                     class="mt-1 w-full rounded-lg border border-brand-slate/25 bg-brand-ice/40 px-3 py-2 text-sm uppercase outline-none focus:border-brand-red">
+            </label>
+            <label class="block text-xs font-bold text-brand-charcoal/70">Phone
+              <input id="cPhone" type="tel" placeholder="10-digit mobile"
+                     class="mt-1 w-full rounded-lg border border-brand-slate/25 bg-brand-ice/40 px-3 py-2 text-sm outline-none focus:border-brand-red">
+            </label>
+          </div>
+          <label class="mt-2 block text-xs font-bold text-brand-charcoal/70">State Name &amp; Code
+            <input id="cState" list="stateList" type="text" placeholder="e.g. Maharashtra (27)"
+                   class="mt-1 w-full rounded-lg border border-brand-slate/25 bg-brand-ice/40 px-3 py-2 text-sm outline-none focus:border-brand-red">
+            <datalist id="stateList"></datalist>
+          </label>
+          <input type="hidden" id="cStateName" value="">
+          <input type="hidden" id="cStateCode" value="">
+
+          <label class="mt-3 flex cursor-pointer items-center gap-2 text-xs font-bold text-brand-charcoal/70">
+            <input id="buyerToggle" type="checkbox" class="h-4 w-4 rounded border-brand-slate/40 text-brand-red focus:ring-brand-red">
+            Buyer is different from consignee
+          </label>
+
+          <div id="buyerBlock" class="mt-2 hidden space-y-2 rounded-lg bg-brand-ice/60 p-3">
+            <div class="text-[11px] font-bold uppercase tracking-wide text-brand-slate">Buyer (if other than consignee)</div>
+            <input id="bName" type="text" placeholder="Buyer name" class="w-full rounded-lg border border-brand-slate/25 px-3 py-2 text-sm outline-none focus:border-brand-red">
+            <textarea id="bAddress" rows="2" placeholder="Buyer address" class="w-full rounded-lg border border-brand-slate/25 px-3 py-2 text-sm outline-none focus:border-brand-red"></textarea>
+            <div class="grid grid-cols-2 gap-2">
+              <input id="bGstin" type="text" placeholder="GSTIN / UIN" class="w-full rounded-lg border border-brand-slate/25 px-3 py-2 text-sm uppercase outline-none focus:border-brand-red">
+              <input id="bState" list="stateList" type="text" placeholder="State (Code)" class="w-full rounded-lg border border-brand-slate/25 px-3 py-2 text-sm outline-none focus:border-brand-red">
+            </div>
+            <input type="hidden" id="bStateName" value="">
+            <input type="hidden" id="bStateCode" value="">
+          </div>
+        </div>
+
+        {# ---- Invoice metadata ---- #}
+        <details class="rounded-xl border border-brand-slate/15 bg-white shadow-sm">
+          <summary class="cursor-pointer select-none px-4 py-3 text-sm font-bold uppercase tracking-wide text-brand-slate">Invoice Details</summary>
+          <div class="space-y-2 border-t border-brand-slate/10 p-4">
+            <div class="grid grid-cols-2 gap-2">
+              <label class="block text-xs font-bold text-brand-charcoal/70">Invoice Date
+                <input id="mDate" type="date" value="{{ today }}" class="mt-1 w-full rounded-lg border border-brand-slate/25 px-3 py-2 text-sm outline-none focus:border-brand-red">
+              </label>
+              <label class="block text-xs font-bold text-brand-charcoal/70">Delivery Note
+                <input id="mDeliveryNote" type="text" class="mt-1 w-full rounded-lg border border-brand-slate/25 px-3 py-2 text-sm outline-none focus:border-brand-red">
+              </label>
+              <label class="block text-xs font-bold text-brand-charcoal/70">Mode / Terms of Payment
+                <input id="mPaymentTerms" type="text" value="{{ default_payment_terms }}" class="mt-1 w-full rounded-lg border border-brand-slate/25 px-3 py-2 text-sm outline-none focus:border-brand-red">
+              </label>
+              <label class="block text-xs font-bold text-brand-charcoal/70">Supplier's Ref.
+                <input id="mSupplierRef" type="text" class="mt-1 w-full rounded-lg border border-brand-slate/25 px-3 py-2 text-sm outline-none focus:border-brand-red">
+              </label>
+              <label class="block text-xs font-bold text-brand-charcoal/70">Other Reference(s)
+                <input id="mOtherRef" type="text" class="mt-1 w-full rounded-lg border border-brand-slate/25 px-3 py-2 text-sm outline-none focus:border-brand-red">
+              </label>
+              <label class="block text-xs font-bold text-brand-charcoal/70">Buyer's Order No.
+                <input id="mOrderNo" type="text" class="mt-1 w-full rounded-lg border border-brand-slate/25 px-3 py-2 text-sm outline-none focus:border-brand-red">
+              </label>
+            </div>
+            <label class="block text-xs font-bold text-brand-charcoal/70">Order Date
+              <input id="mOrderDate" type="date" class="mt-1 w-full rounded-lg border border-brand-slate/25 px-3 py-2 text-sm outline-none focus:border-brand-red">
+            </label>
+          </div>
+        </details>
+
+        {# ---- Dispatch details ---- #}
+        <details class="rounded-xl border border-brand-slate/15 bg-white shadow-sm">
+          <summary class="cursor-pointer select-none px-4 py-3 text-sm font-bold uppercase tracking-wide text-brand-slate">Dispatch / Delivery, Terms &amp; Note</summary>
+          <div class="space-y-2 border-t border-brand-slate/10 p-4">
+            <div class="grid grid-cols-2 gap-2">
+              <label class="block text-xs font-bold text-brand-charcoal/70">Despatch Document Number
+                <input id="dDocNo" type="text" class="mt-1 w-full rounded-lg border border-brand-slate/25 px-3 py-2 text-sm outline-none focus:border-brand-red">
+              </label>
+              <label class="block text-xs font-bold text-brand-charcoal/70">Delivery Note Date
+                <input id="dNoteDate" type="date" class="mt-1 w-full rounded-lg border border-brand-slate/25 px-3 py-2 text-sm outline-none focus:border-brand-red">
+              </label>
+              <label class="block text-xs font-bold text-brand-charcoal/70">Despatched Through
+                <input id="dThrough" type="text" class="mt-1 w-full rounded-lg border border-brand-slate/25 px-3 py-2 text-sm outline-none focus:border-brand-red">
+              </label>
+              <label class="block text-xs font-bold text-brand-charcoal/70">Destination
+                <input id="dDestination" type="text" class="mt-1 w-full rounded-lg border border-brand-slate/25 px-3 py-2 text-sm outline-none focus:border-brand-red">
+              </label>
+            </div>
+            <label class="block text-xs font-bold text-brand-charcoal/70">Terms &amp; Conditions
+              <textarea id="dTerms" rows="2" class="mt-1 w-full rounded-lg border border-brand-slate/25 px-3 py-2 text-sm outline-none focus:border-brand-red">{{ terms_conditions }}</textarea>
+            </label>
+            <label class="block text-xs font-bold text-brand-charcoal/70">Note
+              <textarea id="dNote" rows="2" class="mt-1 w-full rounded-lg border border-brand-slate/25 px-3 py-2 text-sm outline-none focus:border-brand-red"></textarea>
+            </label>
+          </div>
+        </details>
+
+        {# ---- Totals ---- #}
+        <div class="rounded-xl border border-brand-slate/15 bg-white p-4 shadow-sm">
+          <div class="mb-2 flex items-center gap-2">
+            <label class="text-xs font-bold text-brand-charcoal/70">Payment Mode
+              <select id="payMode" class="mt-1 w-full rounded-lg border border-brand-slate/25 px-3 py-2 text-sm outline-none focus:border-brand-red">
+                <option>Cash</option><option>UPI</option><option>Card</option>
+                <option>Bank Transfer</option><option>Cheque</option><option>Credit</option>
+              </select>
+            </label>
+            <label class="text-xs font-bold text-brand-charcoal/70">Status
+              <select id="payStatus" class="mt-1 w-full rounded-lg border border-brand-slate/25 px-3 py-2 text-sm outline-none focus:border-brand-red">
+                <option>Paid</option><option>Due</option><option>Partial</option>
+              </select>
+            </label>
+          </div>
+
+          {# ---- Due date / amount paid (shown for Due & Partial) ---- #}
+          <div id="payExtra" class="mt-2 hidden space-y-2 rounded-lg bg-brand-ice/70 p-2.5 ring-1 ring-brand-slate/15">
+            <label id="lblDueDate" class="block hidden text-xs font-bold text-brand-charcoal/70">Due date *
+              <input type="date" id="dueDate"
+                     class="mt-1 w-full rounded-lg border border-brand-slate/25 bg-white px-3 py-2 text-sm outline-none focus:border-brand-red">
+            </label>
+            <div id="partialWrap" class="hidden">
+              <label class="block text-xs font-bold text-brand-charcoal/70">Amount paid *
+                <input type="number" id="amountPaid" step="0.01" min="0" placeholder="0.00"
+                       class="mt-1 w-full rounded-lg border border-brand-slate/25 bg-white px-3 py-2 text-sm outline-none focus:border-brand-red">
+              </label>
+              <p class="mt-1.5 flex justify-between text-[11px] font-bold">
+                <span class="text-brand-charcoal/70">Balance due</span>
+                <span id="balanceOut" class="text-brand-red">&#8377; 0.00</span>
+              </p>
+            </div>
+          </div>
+
+          <dl class="space-y-1.5 text-sm">
+            <div class="flex justify-between"><dt class="text-brand-charcoal/70">Taxable Amount / Subtotal</dt><dd id="tSubtotal" class="font-semibold">0.00</dd></div>
+            <div id="rowCgst" class="flex justify-between"><dt class="text-brand-charcoal/70">Output CGST <span id="tCgstRate"></span></dt><dd id="tCgst" class="font-semibold">0.00</dd></div>
+            <div id="rowSgst" class="flex justify-between"><dt class="text-brand-charcoal/70">Output SGST <span id="tSgstRate"></span></dt><dd id="tSgst" class="font-semibold">0.00</dd></div>
+            <div id="rowIgst" class="hidden flex justify-between"><dt class="text-brand-charcoal/70">Output IGST <span id="tIgstRate"></span> (if applicable)</dt><dd id="tIgst" class="font-semibold">0.00</dd></div>
+            <div class="flex justify-between"><dt class="text-brand-charcoal/70">Round Off (+/-)</dt><dd id="tRound" class="font-semibold">0.00</dd></div>
+            <div class="mt-2 flex items-center justify-between border-t-2 border-brand-slate pt-2">
+              <dt class="text-sm font-extrabold uppercase text-brand-slate">Grand Total</dt>
+              <dd id="tGrand" class="text-xl font-extrabold text-brand-red">&#8377; 0.00</dd>
+            </div>
+          </dl>
+          <p id="tWords" class="mt-2 text-[11px] italic leading-snug text-brand-charcoal/70">Amount Chargeable (in words): —</p>
+        </div>
+
+        {# ---- Generate ---- #}
+        <button id="btnGenerate" type="button"
+                class="w-full rounded-xl bg-brand-red px-5 py-4 text-base font-extrabold uppercase tracking-wide text-white shadow-lg transition hover:bg-brand-red-dark active:scale-[0.99] disabled:opacity-60">
+          Generate Bill
+        </button>
+        <p id="posError" class="hidden rounded-lg bg-red-50 px-3 py-2 text-sm font-semibold text-brand-red"></p>
+      </div>
+    </aside>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{% static 'js/pos.js' %}"></script>
+{% endblock %}

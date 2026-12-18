@@ -1,0 +1,71 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Sign in · {{ company.name }}</title>
+<meta name="description" content="Sign in to the Infonusolutions Billing & GST POS.">
+<meta name="theme-color" content="#33425B">
+<link rel="manifest" href="/manifest.json">
+<link rel="icon" type="image/png" href="{% static 'icons/icon-192.png' %}">
+<link rel="apple-touch-icon" href="{% static 'icons/icon-192.png' %}">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="stylesheet" href="{% static 'css/app.css' %}">
+</head>
+<body class="min-h-screen flex items-center justify-center bg-brand-ice text-brand-charcoal antialiased px-4 py-8">
+
+<main class="w-full max-w-md">
+  <div class="overflow-hidden rounded-xl border border-brand-slate/15 bg-white shadow-xl">
+    <div class="flex items-center gap-3 bg-brand-slate px-6 py-5 text-white">
+      <img src="{% static 'icons/icon-192.png' %}" alt="" class="h-11 w-11 rounded-full bg-white object-contain p-1">
+      <div class="min-w-0">
+        <p class="truncate text-base font-extrabold tracking-tight">{{ company.name }}</p>
+        <p class="text-xs font-medium text-white/70">Billing &amp; GST POS</p>
+      </div>
+    </div>
+
+    <div class="px-6 py-6 sm:px-8 sm:py-7">
+      <h1 class="text-lg font-extrabold text-brand-slate">Sign in</h1>
+      <p class="mt-1 text-sm text-brand-charcoal/70">Enter your credentials to open the app.</p>
+
+      {% if form.errors %}
+      <div class="mt-4 rounded-lg border border-brand-red bg-red-50 px-4 py-3 text-sm font-medium text-brand-red">
+        Incorrect username or password. Please try again.
+      </div>
+      {% endif %}
+
+      <form method="post" class="mt-5 space-y-4" novalidate>
+        {% csrf_token %}
+        <input type="hidden" name="next" value="{{ next }}">
+
+        <div>
+          <label for="id_username" class="block text-xs font-bold uppercase tracking-wide text-brand-charcoal/70">Username</label>
+          <input type="text" name="username" id="id_username" value="{{ form.username.value|default:'' }}"
+                 autocomplete="username" autocapitalize="none" spellcheck="false" required autofocus
+                 class="mt-1.5 w-full rounded-lg border border-brand-slate/30 bg-white px-4 py-3 text-sm text-brand-charcoal
+                        placeholder:text-brand-charcoal/40 focus:border-brand-red focus:outline-none focus:ring-2 focus:ring-brand-red/30">
+        </div>
+
+        <div>
+          <label for="id_password" class="block text-xs font-bold uppercase tracking-wide text-brand-charcoal/70">Password</label>
+          <input type="password" name="password" id="id_password" value=""
+                 autocomplete="current-password" required
+                 class="mt-1.5 w-full rounded-lg border border-brand-slate/30 bg-white px-4 py-3 text-sm text-brand-charcoal
+                        placeholder:text-brand-charcoal/40 focus:border-brand-red focus:outline-none focus:ring-2 focus:ring-brand-red/30">
+        </div>
+
+        <button type="submit"
+                class="w-full rounded-lg bg-brand-red px-4 py-3 text-sm font-extrabold uppercase tracking-wide text-white shadow-sm transition hover:bg-brand-red-dark">
+          Sign in
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <p class="mt-5 text-center text-xs text-brand-charcoal/60">&copy; KreatiV &middot; Billing &amp; GST POS</p>
+</main>
+
+</body>
+</html>

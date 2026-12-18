@@ -1,0 +1,147 @@
+{% extends "base.html" %}
+{% load billing_extras %}
+{% block title %}Items{% endblock %}
+
+{% block content %}
+<div class="mb-5">
+  <h1 class="text-2xl font-extrabold tracking-tight text-brand-slate">Items</h1>
+  <p class="text-sm text-brand-charcoal/70">Products &amp; services with HSN/SAC, GST rate, unit, cost and selling price</p>
+</div>
+
+<div class="grid grid-cols-1 gap-5 lg:grid-cols-4">
+  <div class="lg:col-span-3">
+    <form method="get" class="mb-3 flex flex-wrap gap-2">
+      <input type="search" name="q" value="{{ q }}" placeholder="Search name, HSN or category…"
+             class="min-w-48 flex-1 rounded-lg border border-brand-slate/25 bg-white px-4 py-2.5 text-sm outline-none focus:border-brand-red">
+      <select name="category" class="rounded-lg border border-brand-slate/25 bg-white px-3 py-2.5 text-sm outline-none focus:border-brand-red">
+        <option value="">All categories</option>
+        {% for c in categories %}
+        <option value="{{ c }}" {% if category == c %}selected{% endif %}>{{ c }}</option>
+        {% endfor %}
+      </select>
+      <button class="rounded-lg bg-brand-slate px-4 py-2.5 text-sm font-bold text-white hover:bg-brand-slate-dark">Filter</button>
+    </form>
+
+    <div class="overflow-x-auto rounded-xl border border-brand-slate/15 bg-white shadow-sm">
+      <table class="w-full text-sm">
+        <thead>
+          <tr class="bg-brand-slate text-left text-xs font-bold uppercase tracking-wide text-white">
+            <th class="px-3 py-3">Item</th>
+            <th class="px-3 py-3">HSN/SAC</th>
+            <th class="px-3 py-3">GST</th>
+            <th class="px-3 py-3">Per</th>
+            <th class="px-3 py-3 text-right">Cost</th>
+            <th class="px-3 py-3 text-right">Price</th>
+            <th class="px-3 py-3 text-right">Stock</th>
+            <th class="px-3 py-3 text-right">Actions</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-brand-slate/10">
+          {% for p in products %}
+          <tr class="transition hover:bg-brand-ice">
+            <td class="px-3 py-3">
+              <div class="font-semibold text-brand-slate">
+                {{ p.name }}
+                {% if not p.is_active %}<span class="ml-1 rounded bg-brand-charcoal/10 px-1.5 py-0.5 text-[10px] font-bold">INACTIVE</span>{% endif %}
+              </div>
+              <div class="text-xs text-brand-charcoal/60">{{ p.category|default:"—" }}</div>
+            </td>
+            <td class="px-3 py-3">{{ p.hsn_sac|default:"—" }}</td>
+            <td class="px-3 py-3"><span class="rounded bg-brand-ice px-2 py-0.5 text-xs font-bold text-brand-slate">{{ p.gst_rate }}%</span></td>
+            <td class="px-3 py-3">{{ p.unit }}</td>
+            <td class="px-3 py-3 text-right text-brand-charcoal/70">{{ p.cost_price|inr }}</td>
+            <td class="px-3 py-3 text-right font-bold">{{ p.selling_price|inr }}</td>
+            <td class="px-3 py-3 text-right">
+              {% if p.stock > 0 %}
+                <span class="{% if p.low_stock %}text-brand-red font-bold{% endif %}">{{ p.stock }}</span>
+              {% else %}<span class="text-brand-charcoal/40">—</span>{% endif %}
+            </td>
+            <td class="px-3 py-3 text-right whitespace-nowrap">
+              <a href="{% url 'item_edit' p.pk %}" class="mr-3 text-xs font-bold text-brand-slate hover:text-brand-red">Edit</a>
+              <form method="post" action="{% url 'item_delete' p.pk %}" class="inline"
+                    onsubmit="return confirm('Delete item {{ p.name }}?');">
+                {% csrf_token %}
+                <button class="text-xs font-bold text-brand-red hover:underline">Delete</button>
+              </form>
+            </td>
+          </tr>
+          {% empty %}
+          <tr><td colspan="8" class="px-3 py-10 text-center text-brand-charcoal/60">No items yet — add one from the panel.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div>
+    <details open class="rounded-xl border border-brand-slate/15 bg-white shadow-sm">
+      <summary class="cursor-pointer select-none bg-brand-slate px-4 py-3 text-sm font-bold uppercase tracking-wide text-white">Add Item</summary>
+      <form method="post" class="space-y-2 border-t border-brand-slate/10 p-4">
+        {% csrf_token %}
+        <label class="block text-xs font-bold text-brand-charcoal/70">Name *
+          <input name="name" required class="mt-1 w-full rounded-lg border border-brand-slate/25 bg-brand-ice/40 px-3 py-2 text-sm outline-none focus:border-brand-red">
+        </label>
+        <div class="grid grid-cols-2 gap-2">
+          <label class="block text-xs font-bold text-brand-charcoal/70">HSN/SAC
+            <input name="hsn_sac" class="mt-1 w-full rounded-lg border border-brand-slate/25 bg-brand-ice/40 px-3 py-2 text-sm outline-none focus:border-brand-red">
+          </label>
+          <label class="block text-xs font-bold text-brand-charcoal/70">GST %
+            <select name="gst_rate" class="mt-1 w-full rounded-lg border border-brand-slate/25 bg-brand-ice/40 px-3 py-2 text-sm outline-none focus:border-brand-red">
+              <option value="0">0%</option><option value="5">5%</option><option value="12">12%</option>
+              <option value="18" selected>18%</option><option value="28">28%</option>
+            </select>
+          </label>
+          <label class="block text-xs font-bold text-brand-charcoal/70">Unit (Per)
+            <input name="unit" list="unitList" value="Nos" class="mt-1 w-full rounded-lg border border-brand-slate/25 bg-brand-ice/40 px-3 py-2 text-sm outline-none focus:border-brand-red">
+          </label>
+          <label class="block text-xs font-bold text-brand-charcoal/70">Category
+            <select name="category" id="addCategory"
+                    class="mt-1 w-full rounded-lg border border-brand-slate/25 bg-brand-ice/40 px-3 py-2 text-sm outline-none focus:border-brand-red">
+              <option value="">— None —</option>
+              {% for c in categories %}
+              <option value="{{ c }}">{{ c }}</option>
+              {% endfor %}
+              <option value="__new__">➕ New category…</option>
+            </select>
+            <input name="category_new" id="addCategoryNew" placeholder="Type new category name"
+                   class="mt-2 hidden w-full rounded-lg border border-brand-slate/25 bg-white px-3 py-2 text-sm outline-none focus:border-brand-red">
+          </label>
+          <label class="block text-xs font-bold text-brand-charcoal/70">Cost Price
+            <input name="cost_price" type="number" step="0.01" min="0" value="0" class="mt-1 w-full rounded-lg border border-brand-slate/25 bg-brand-ice/40 px-3 py-2 text-sm outline-none focus:border-brand-red">
+          </label>
+          <label class="block text-xs font-bold text-brand-charcoal/70">Selling Price
+            <input name="selling_price" type="number" step="0.01" min="0" value="0" required class="mt-1 w-full rounded-lg border border-brand-slate/25 bg-brand-ice/40 px-3 py-2 text-sm outline-none focus:border-brand-red">
+          </label>
+          <label class="block text-xs font-bold text-brand-charcoal/70">Stock (0 = not tracked)
+            <input name="stock" type="number" step="0.01" min="0" value="0" class="mt-1 w-full rounded-lg border border-brand-slate/25 bg-brand-ice/40 px-3 py-2 text-sm outline-none focus:border-brand-red">
+          </label>
+        </div>
+        <datalist id="unitList"></datalist>
+        <label class="flex items-center gap-2 text-xs font-bold text-brand-charcoal/70">
+          <input type="checkbox" name="is_active" checked class="h-4 w-4 rounded border-brand-slate/40 text-brand-red focus:ring-brand-red"> Active (visible in POS)
+        </label>
+        <button class="w-full rounded-lg bg-brand-red px-4 py-2.5 text-sm font-bold text-white hover:bg-brand-red-dark">Add Item</button>
+      </form>
+    </details>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  // Category dropdown → show the free-text box only when "New category…" is picked.
+  (function () {
+    const sel = document.getElementById('addCategory');
+    const box = document.getElementById('addCategoryNew');
+    if (!sel || !box) return;
+    const sync = () => {
+      const isNew = sel.value === '__new__';
+      box.classList.toggle('hidden', !isNew);
+      box.required = isNew;
+      if (isNew) box.focus();
+    };
+    sel.addEventListener('change', sync);
+    sync();
+  })();
+</script>
+{% endblock %}

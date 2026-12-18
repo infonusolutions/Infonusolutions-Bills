@@ -1,0 +1,141 @@
+{% extends "base.html" %}
+{% load billing_extras %}
+{% block title %}Invoices{% endblock %}
+
+{% block content %}
+<div class="mb-5 flex flex-wrap items-end justify-between gap-3">
+  <div>
+    <h1 class="text-2xl font-extrabold tracking-tight text-brand-slate">Invoices</h1>
+    <p class="text-sm text-brand-charcoal/70">Search, re-download the exact GST PDF, or re-send on WhatsApp</p>
+  </div>
+  <a href="{% url 'pos' %}" class="inline-flex items-center gap-2 rounded-lg bg-brand-red px-5 py-2.5 text-sm font-bold text-white shadow transition hover:bg-brand-red-dark">+ New Bill</a>
+</div>
+
+<form method="get" class="mb-4 rounded-xl border border-brand-slate/15 bg-white p-4 shadow-sm">
+  <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
+    <label class="block text-xs font-bold text-brand-charcoal/70 lg:col-span-2">Search
+      <input type="search" name="q" value="{{ q }}" placeholder="Invoice no., customer, phone…"
+             class="mt-1 w-full rounded-lg border border-brand-slate/25 bg-brand-ice/40 px-3 py-2 text-sm outline-none focus:border-brand-red">
+    </label>
+    <label class="block text-xs font-bold text-brand-charcoal/70">Status
+      <select name="status" class="mt-1 w-full rounded-lg border border-brand-slate/25 bg-brand-ice/40 px-3 py-2 text-sm outline-none focus:border-brand-red">
+        <option value="" {% if not status %}selected{% endif %}>All</option>
+        <option value="Paid" {% if status == 'Paid' %}selected{% endif %}>Paid</option>
+        <option value="Due" {% if status == 'Due' %}selected{% endif %}>Due</option>
+        <option value="Partial" {% if status == 'Partial' %}selected{% endif %}>Partially Paid</option>
+      </select>
+    </label>
+    <label class="block text-xs font-bold text-brand-charcoal/70">From
+      <input type="date" name="from" value="{{ date_from }}" class="mt-1 w-full rounded-lg border border-brand-slate/25 bg-brand-ice/40 px-3 py-2 text-sm outline-none focus:border-brand-red">
+    </label>
+    <label class="block text-xs font-bold text-brand-charcoal/70">To
+      <input type="date" name="to" value="{{ date_to }}" class="mt-1 w-full rounded-lg border border-brand-slate/25 bg-brand-ice/40 px-3 py-2 text-sm outline-none focus:border-brand-red">
+    </label>
+  </div>
+  <div class="mt-3 flex items-center gap-2">
+    <button type="submit" class="rounded-lg bg-brand-slate px-4 py-2 text-sm font-bold text-white hover:bg-brand-slate-dark">Apply filters</button>
+    <a href="{% url 'invoices' %}" class="rounded-lg bg-brand-ice px-4 py-2 text-sm font-bold text-brand-slate hover:bg-white">Reset</a>
+    <span class="ml-auto text-sm text-brand-charcoal/70">{{ count }} invoice{{ count|pluralize }} · Total <span class="font-bold text-brand-slate">&#8377;{{ total_value|inr }}</span>{% if status != 'Paid' %} · Outstanding <span class="font-bold text-brand-red">&#8377;{{ outstanding_total|inr }}</span>{% endif %}</span>
+  </div>
+</form>
+
+{# ---- Separate bill lists: All / Paid / Due / Partially Paid ---- #}
+<div class="mb-4 flex flex-wrap items-center gap-2 text-sm font-bold">
+  <a href="{% querystring status='' %}"
+     class="rounded-full px-4 py-2 ring-1 transition {% if not status %}bg-brand-slate text-white ring-brand-slate{% else %}bg-white text-brand-charcoal/70 ring-brand-slate/25 hover:bg-brand-ice{% endif %}">
+    All bills <span class="opacity-70">{{ status_counts.All }}</span>
+  </a>
+  <a href="{% querystring status='Paid' %}"
+     class="rounded-full px-4 py-2 ring-1 transition {% if status == 'Paid' %}bg-emerald-600 text-white ring-emerald-600{% else %}bg-white text-brand-charcoal/70 ring-brand-slate/25 hover:bg-brand-ice{% endif %}">
+    Paid <span class="opacity-70">{{ status_counts.Paid }}</span>
+  </a>
+  <a href="{% querystring status='Due' %}"
+     class="rounded-full px-4 py-2 ring-1 transition {% if status == 'Due' %}bg-brand-red text-white ring-brand-red{% else %}bg-white text-brand-charcoal/70 ring-brand-slate/25 hover:bg-brand-ice{% endif %}">
+    Due <span class="opacity-70">{{ status_counts.Due }}</span>
+  </a>
+  <a href="{% querystring status='Partial' %}"
+     class="rounded-full px-4 py-2 ring-1 transition {% if status == 'Partial' %}bg-amber-500 text-white ring-amber-500{% else %}bg-white text-brand-charcoal/70 ring-brand-slate/25 hover:bg-brand-ice{% endif %}">
+    Partially Paid <span class="opacity-70">{{ status_counts.Partial }}</span>
+  </a>
+</div>
+
+<div class="overflow-x-auto rounded-xl border border-brand-slate/15 bg-white shadow-sm">
+  <table class="w-full text-sm">
+    <thead>
+      <tr class="bg-brand-slate text-left text-xs font-bold uppercase tracking-wide text-white">
+        <th class="px-3 py-3">Invoice No.</th>
+        <th class="px-3 py-3">Date</th>
+        <th class="px-3 py-3">Customer</th>
+        <th class="px-3 py-3">GST</th>
+        <th class="px-3 py-3 text-right">Amount</th>
+        <th class="hidden px-3 py-3 text-right md:table-cell">Balance</th>
+        <th class="px-3 py-3">Payment</th>
+        <th class="px-3 py-3 text-right">Actions</th>
+      </tr>
+    </thead>
+    <tbody class="divide-y divide-brand-slate/10">
+      {% for inv in invoices %}
+      <tr class="transition hover:bg-brand-ice">
+        <td class="px-3 py-3 font-semibold text-brand-slate">
+          <a href="{% url 'invoice_detail' inv.pk %}" class="hover:text-brand-red">{{ inv.invoice_number }}</a>
+        </td>
+        <td class="px-3 py-3 whitespace-nowrap">{{ inv.invoice_date|date:"d M Y" }}</td>
+        <td class="px-3 py-3">
+          <div class="font-medium">{{ inv.consignee_name }}</div>
+          {% if inv.customer %}<div class="text-xs text-brand-charcoal/60">{{ inv.customer.phone }}</div>{% endif %}
+        </td>
+        <td class="px-3 py-3 text-xs text-brand-charcoal/70">
+          {% if inv.same_state %}CGST+SGST{% else %}IGST{% endif %}
+          <div>{{ inv.gst_rates|join:", " }}%</div>
+        </td>
+        <td class="px-3 py-3 text-right font-bold">&#8377;{{ inv.total_amount|inr }}</td>
+        <td class="hidden px-3 py-3 text-right md:table-cell">
+          {% if inv.balance_due %}
+            <span class="font-bold text-brand-red">&#8377;{{ inv.balance_due|inr }}</span>
+            {% if inv.due_date %}
+              <div class="text-[11px] font-bold {% if inv.is_overdue %}text-brand-red{% else %}text-brand-charcoal/60{% endif %}">
+                due {{ inv.due_date|date:"d M Y" }}{% if inv.is_overdue %} · overdue{% endif %}
+              </div>
+            {% endif %}
+          {% else %}
+            <span class="text-brand-charcoal/40">&#8212;</span>
+          {% endif %}
+        </td>
+        <td class="px-3 py-3">
+          <span class="rounded-full px-2 py-0.5 text-xs font-bold
+            {% if inv.payment_status == 'Paid' %}bg-emerald-100 text-emerald-700{% elif inv.payment_status == 'Partial' %}bg-amber-100 text-amber-700{% else %}bg-brand-red/10 text-brand-red{% endif %}">
+            {{ inv.payment_mode }} · {% if inv.payment_status == 'Partial' %}Partially Paid{% else %}{{ inv.payment_status }}{% endif %}
+          </span>
+          {% if inv.payment_status != 'Paid' and inv.due_date %}
+            <div class="mt-0.5 text-[11px] font-bold {% if inv.is_overdue %}text-brand-red{% else %}text-brand-charcoal/60{% endif %}">
+              {{ inv.due_date|date:"d M Y" }}{% if inv.is_overdue %} · overdue{% endif %}
+            </div>
+          {% endif %}
+        </td>
+        <td class="px-3 py-3 text-right whitespace-nowrap">
+          <a href="{% url 'invoice_detail' inv.pk %}" class="mr-3 text-xs font-bold text-brand-slate hover:text-brand-red">View</a>
+          <button type="button"
+                  data-pdf-url="{% url 'invoice_pdf' inv.pk %}"
+                  data-pdf-title="{{ inv.invoice_number }}"
+                  data-pdf-download="{% url 'invoice_pdf' inv.pk %}?mode=download"
+                  data-pdf-whatsapp="{% url 'invoice_send' inv.pk %}"
+                  data-pdf-share-text="{{ inv.wa_text }}"
+                  class="mr-3 text-xs font-bold text-brand-slate hover:text-brand-red">View PDF</button>
+          <a href="{% url 'invoice_pdf' inv.pk %}?download=1" class="mr-3 text-xs font-bold text-brand-slate hover:text-brand-red">PDF</a>
+          <a href="{% url 'invoice_send' inv.pk %}" target="_blank" rel="noopener"
+             data-share-pdf="{% url 'invoice_pdf' inv.pk %}"
+             data-share-name="{{ inv.invoice_number }}"
+             data-share-title="{{ inv.invoice_number }}"
+             data-share-text="{{ inv.wa_text }}"
+             class="text-xs font-bold" style="color:#128C7E">WhatsApp</a>
+        </td>
+      </tr>
+      {% empty %}
+      <tr><td colspan="8" class="px-3 py-10 text-center text-brand-charcoal/60">
+        No invoices found. <a href="{% url 'pos' %}" class="font-bold text-brand-red hover:underline">Create a bill</a>.
+      </td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

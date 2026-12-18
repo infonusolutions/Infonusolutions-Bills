@@ -1,0 +1,49 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ------------------------------------------------------------------ #
+   Infonusolutions design tokens
+   ------------------------------------------------------------------ */
+:root {
+  --infonu-red: #F33535;
+  --infonu-red-dark: #D42222;
+  --infonu-ice: #D8E9F0;
+  --infonu-slate: #33425B;
+  --infonu-slate-dark: #253145;
+  --infonu-charcoal: #29252C;
+  --infonu-white: #FFFFFF;
+}
+
+@layer base {
+  html { -webkit-tap-highlight-color: transparent; }
+  body { @apply bg-brand-ice text-brand-charcoal; }
+  h1, h2, h3 { @apply text-brand-slate; }
+}
+
+@layer components {
+  .btn { @apply inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-sm font-bold transition; }
+  .btn-primary { @apply bg-brand-red text-white hover:bg-brand-red-dark; }
+  .btn-secondary { @apply bg-brand-slate text-white hover:bg-brand-slate-dark; }
+  .btn-ghost { @apply bg-brand-ice text-brand-slate hover:bg-white; }
+  .card { @apply rounded-xl border border-brand-slate/15 bg-white shadow-sm; }
+  .input {
+    @apply w-full rounded-lg border border-brand-slate/25 bg-brand-ice/40 px-3 py-2 text-sm
+           outline-none transition focus:border-brand-red focus:ring-2 focus:ring-brand-red/25;
+  }
+  .label { @apply block text-xs font-bold text-brand-charcoal/70; }
+  .chip { @apply rounded-full px-2.5 py-1 text-xs font-bold; }
+}
+
+/* Scrollbars tuned to the palette */
+*::-webkit-scrollbar { width: 8px; height: 8px; }
+*::-webkit-scrollbar-track { background: #eef4f7; }
+*::-webkit-scrollbar-thumb { background: #33425B; border-radius: 8px; }
+*::-webkit-scrollbar-thumb:hover { background: #253145; }
+
+/* POS product cards feel tactile on touch devices */
+.product-card:active { transform: scale(0.97); }
+
+@media print {
+  header, footer, nav, .no-print { display: none !important; }
+}
