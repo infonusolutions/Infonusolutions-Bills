@@ -37,7 +37,7 @@
   .top { display: flex; border: 1.4px solid #000; }
   .company {
     flex: 0 0 44%; padding: 7px 9px; border-right: 1.4px solid #000;
-    display: flex; align-items: flex-start; gap: 10px;
+    display: flex; align-items: stretch; gap: 10px;
   }
   .meta {
     flex: 1; border-collapse: collapse; width: 56%;
@@ -50,11 +50,14 @@
   .meta td.lbl { width: 47%; font-weight: 600; background: #fff; }
   .meta td.val { font-weight: 400; }
 
-  /* Company block: logo on the left, details on the right, same box */
-  .company .logo { flex: 0 0 auto; margin-bottom: 0; }
+  /* Company block: logo on the left filling the box height, details on the right */
+  .company .logo { flex: 0 0 auto; margin-bottom: 0; align-self: stretch; }
   .company .cdetails { flex: 1 1 auto; min-width: 0; }
   .logo { margin-bottom: 4px; }
-  .logo img { max-height: 48px; max-width: 108px; display: block; }
+  .logo img {
+    height: 100%; max-height: none; width: auto; max-width: 148px;
+    object-fit: contain; display: block;
+  }
   .logo.placeholder {
     display: inline-flex; align-items: center; justify-content: center;
     min-width: 96px; min-height: 40px; border: 1px dashed #666;
