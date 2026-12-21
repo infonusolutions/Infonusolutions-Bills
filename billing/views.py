@@ -342,12 +342,18 @@ def _pdf_response(request, output, number: str) -> FileResponse:
     # The document number can carry a financial-year slash (`INF-26/27-0001`) which
     # is illegal in file names — keep the header identical to the file on disk.
     safe = "".join(ch for ch in str(number) if ch.isalnum() or ch in "-_")
-    return FileResponse(
+    response = FileResponse(
         open(output, "rb"),
         as_attachment=as_attachment,
         filename=f"{safe}.pdf",
         content_type="application/pdf",
     )
+    # The PDF is re-rendered from the template on every request, so the browser
+    # must never reuse a previous copy — without these headers pdf.js happily
+    # serves a stale document after a layout change.
+    response["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+    response["Pragma"] = "no-cache"
+    return response
 
 
 def invoice_pdf(request, pk):
