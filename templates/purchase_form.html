@@ -27,11 +27,23 @@
                  class="mt-1 w-full rounded-lg border border-brand-slate/25 bg-brand-ice/40 px-3 py-2.5 text-sm outline-none focus:border-brand-red">
         </label>
         <label class="block text-xs font-bold text-brand-charcoal/70">Payment Mode
-          <select name="payment_mode" class="mt-1 w-full rounded-lg border border-brand-slate/25 bg-brand-ice/40 px-3 py-2.5 text-sm outline-none focus:border-brand-red">
+          <select name="payment_mode" id="payMode" class="mt-1 w-full rounded-lg border border-brand-slate/25 bg-brand-ice/40 px-3 py-2.5 text-sm outline-none focus:border-brand-red">
             {% for value, label in modes %}
             <option value="{{ value }}" {% if bill.payment_mode == value %}selected{% endif %}>{{ label }}</option>
             {% endfor %}
           </select>
+        </label>
+        <label class="block text-xs font-bold text-brand-charcoal/70">Payment Status
+          <select name="payment_status" id="payStatus" class="mt-1 w-full rounded-lg border border-brand-slate/25 bg-brand-ice/40 px-3 py-2.5 text-sm outline-none focus:border-brand-red">
+            {% for value, label in payment_statuses %}
+            <option value="{{ value }}" {% if bill.payment_status == value %}selected{% elif not bill and value == 'Paid' %}selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+          </select>
+        </label>
+        <label class="block text-xs font-bold text-brand-charcoal/70">Amount Paid
+          <input type="number" name="amount_paid" id="amountPaid" min="0" step="0.01"
+                 value="{{ bill.amount_paid|default:'' }}" placeholder="auto for Paid / Due"
+                 class="mt-1 w-full rounded-lg border border-brand-slate/25 bg-brand-ice/40 px-3 py-2.5 text-sm outline-none focus:border-brand-red">
         </label>
         <label class="block text-xs font-bold text-brand-charcoal/70 sm:col-span-2">Supplier Name *
           <input name="supplier_name" required value="{{ bill.supplier_name|default:'' }}" placeholder="e.g. Sharma Distributors"
@@ -179,6 +191,23 @@
     if (e.target.matches("[data-remove]")) { e.target.closest("tr").remove(); recalc(); }
   });
   document.getElementById("addRow").addEventListener("click", () => addRow());
+
+  // Payment status follows the payment mode (Credit → Due, else Paid) until
+  // the user picks a status themselves; Amount paid only matters for Partial.
+  const modeEl = document.getElementById("payMode");
+  const statusEl = document.getElementById("payStatus");
+  const paidEl = document.getElementById("amountPaid");
+  let statusTouched = {% if bill %}true{% else %}false{% endif %};
+  function syncPaidField() {
+    if (statusEl.value === "Paid") paidEl.value = "";
+    else if (statusEl.value === "Due") paidEl.value = "0";
+  }
+  statusEl.addEventListener("change", () => { statusTouched = true; syncPaidField(); });
+  modeEl.addEventListener("change", () => {
+    if (statusTouched) return;
+    statusEl.value = modeEl.value === "CREDIT" ? "Due" : "Paid";
+    syncPaidField();
+  });
 
   form.addEventListener("submit", () => {
     itemsJson.value = JSON.stringify(collect());

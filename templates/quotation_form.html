@@ -1,12 +1,12 @@
 {% extends "base.html" %}
 {% load static billing_extras %}
-{% block title %}New Quotation{% endblock %}
+{% block title %}{% if quotation %}Edit{% else %}New{% endif %} Quotation{% endblock %}
 
 {% block content %}
 <div class="mb-4 flex flex-wrap items-end justify-between gap-3">
   <div>
-    <h1 class="text-2xl font-extrabold tracking-tight text-brand-slate">New Quotation</h1>
-    <p class="text-sm text-brand-charcoal/70">Quote no. <span class="font-bold text-brand-slate">{{ next_quote_no }}</span> · Approving later raises the GST invoice &amp; deducts stock</p>
+    <h1 class="text-2xl font-extrabold tracking-tight text-brand-slate">{% if quotation %}Edit Quotation{% else %}New Quotation{% endif %}</h1>
+    <p class="text-sm text-brand-charcoal/70">Quote no. <span class="font-bold text-brand-slate">{% if quotation %}{{ quotation.quote_no }}{% else %}{{ next_quote_no }}{% endif %}</span> · {% if quotation %}the number stays the same{% else %}Approving later raises the GST invoice &amp; deducts stock{% endif %}</p>
   </div>
   <a href="{% url 'quotations' %}" class="rounded-lg bg-white px-4 py-2 text-sm font-bold text-brand-slate ring-1 ring-brand-slate/30 hover:bg-brand-ice">← Back</a>
 </div>
@@ -59,11 +59,11 @@
       <div class="rounded-xl border border-brand-slate/15 bg-white p-4 shadow-sm">
         <div class="grid grid-cols-2 gap-2">
           <label class="block text-xs font-bold text-brand-charcoal/70">Quote Date *
-            <input type="date" name="quote_date" required value="{{ today }}"
+            <input type="date" name="quote_date" required value="{{ quotation.quote_date|date:'Y-m-d'|default:today }}"
                    class="mt-1 w-full rounded-lg border border-brand-slate/25 bg-brand-ice/40 px-3 py-2 text-sm outline-none focus:border-brand-red">
           </label>
           <label class="block text-xs font-bold text-brand-charcoal/70">Valid Until
-            <input type="date" name="valid_until" value="{{ default_valid }}"
+            <input type="date" name="valid_until" value="{{ quotation.valid_until|date:'Y-m-d'|default:default_valid }}"
                    class="mt-1 w-full rounded-lg border border-brand-slate/25 bg-brand-ice/40 px-3 py-2 text-sm outline-none focus:border-brand-red">
           </label>
         </div>
@@ -89,7 +89,8 @@
             <option value="">— Walk-in customer —</option>
             {% for c in customers %}
             <option value="{{ c.pk }}" data-name="{{ c.name }}" data-address="{{ c.address }}"
-                    data-gstin="{{ c.gstin }}" data-state-name="{{ c.state_name }}" data-state-code="{{ c.state_code }}">
+                    data-gstin="{{ c.gstin }}" data-state-name="{{ c.state_name }}" data-state-code="{{ c.state_code }}"
+                    {% if quotation.customer_id == c.pk %}selected{% endif %}>
               {{ c.name }}{% if c.phone %} · {{ c.phone }}{% endif %}
             </option>
             {% endfor %}
@@ -97,40 +98,40 @@
         </label>
 
         <label class="mb-2 block text-xs font-bold text-brand-charcoal/70">Customer / Consignee Name *
-          <input name="consignee_name" id="cName" required placeholder="e.g. Acme Traders"
+          <input name="consignee_name" id="cName" required placeholder="e.g. Acme Traders" value="{{ quotation.consignee_name|default:'' }}"
                  class="mt-1 w-full rounded-lg border border-brand-slate/25 bg-brand-ice/40 px-3 py-2 text-sm outline-none focus:border-brand-red">
         </label>
         <label class="mb-2 block text-xs font-bold text-brand-charcoal/70">Address
           <textarea name="consignee_address" rows="2" placeholder="Billing / shipping address"
-                    class="mt-1 w-full rounded-lg border border-brand-slate/25 bg-brand-ice/40 px-3 py-2 text-sm outline-none focus:border-brand-red"></textarea>
+                    class="mt-1 w-full rounded-lg border border-brand-slate/25 bg-brand-ice/40 px-3 py-2 text-sm outline-none focus:border-brand-red">{{ quotation.consignee_address|default:'' }}</textarea>
         </label>
         <label class="mb-2 block text-xs font-bold text-brand-charcoal/70">GSTIN / UIN
-          <input name="consignee_gstin" placeholder="27ABCDE1234F1Z5"
+          <input name="consignee_gstin" placeholder="27ABCDE1234F1Z5" value="{{ quotation.consignee_gstin|default:'' }}"
                  class="mt-1 w-full rounded-lg border border-brand-slate/25 bg-brand-ice/40 px-3 py-2 text-sm uppercase outline-none focus:border-brand-red">
         </label>
         <label class="block text-xs font-bold text-brand-charcoal/70">State Name &amp; Code
-          <input id="cState" list="stateList" type="text" placeholder="e.g. Maharashtra (27)"
+          <input id="cState" list="stateList" type="text" placeholder="e.g. Maharashtra (27)" value="{{ quotation.consignee_state_label|default:'' }}"
                  class="mt-1 w-full rounded-lg border border-brand-slate/25 bg-brand-ice/40 px-3 py-2 text-sm outline-none focus:border-brand-red">
           <datalist id="stateList"></datalist>
         </label>
-        <input type="hidden" name="consignee_state_name" id="cStateName" value="">
-        <input type="hidden" name="consignee_state_code" id="cStateCode" value="">
+        <input type="hidden" name="consignee_state_name" id="cStateName" value="{{ quotation.consignee_state_name|default:'' }}">
+        <input type="hidden" name="consignee_state_code" id="cStateCode" value="{{ quotation.consignee_state_code|default:'' }}">
 
         <label class="mt-3 flex cursor-pointer items-center gap-2 text-xs font-bold text-brand-charcoal/70">
-          <input id="buyerToggle" name="has_buyer" type="checkbox" class="h-4 w-4 rounded border-brand-slate/40 text-brand-red focus:ring-brand-red">
+          <input id="buyerToggle" name="has_buyer" type="checkbox" class="h-4 w-4 rounded border-brand-slate/40 text-brand-red focus:ring-brand-red" {% if quotation.has_buyer %}checked{% endif %}>
           Buyer is different from consignee
         </label>
 
-        <div id="buyerBlock" class="mt-2 hidden space-y-2 rounded-lg bg-brand-ice/60 p-3">
+        <div id="buyerBlock" class="{% if not quotation.has_buyer %}hidden{% endif %} mt-2 space-y-2 rounded-lg bg-brand-ice/60 p-3">
           <div class="text-[11px] font-bold uppercase tracking-wide text-brand-slate">Buyer (if other than consignee)</div>
-          <input name="buyer_name" placeholder="Buyer name" class="w-full rounded-lg border border-brand-slate/25 px-3 py-2 text-sm outline-none focus:border-brand-red">
-          <textarea name="buyer_address" rows="2" placeholder="Buyer address" class="w-full rounded-lg border border-brand-slate/25 px-3 py-2 text-sm outline-none focus:border-brand-red"></textarea>
+          <input name="buyer_name" placeholder="Buyer name" value="{{ quotation.buyer_name|default:'' }}" class="w-full rounded-lg border border-brand-slate/25 px-3 py-2 text-sm outline-none focus:border-brand-red">
+          <textarea name="buyer_address" rows="2" placeholder="Buyer address" class="w-full rounded-lg border border-brand-slate/25 px-3 py-2 text-sm outline-none focus:border-brand-red">{{ quotation.buyer_address|default:'' }}</textarea>
           <div class="grid grid-cols-2 gap-2">
-            <input name="buyer_gstin" placeholder="GSTIN / UIN" class="w-full rounded-lg border border-brand-slate/25 px-3 py-2 text-sm uppercase outline-none focus:border-brand-red">
-            <input id="bState" list="stateList" type="text" placeholder="State (Code)" class="w-full rounded-lg border border-brand-slate/25 px-3 py-2 text-sm outline-none focus:border-brand-red">
+            <input name="buyer_gstin" placeholder="GSTIN / UIN" value="{{ quotation.buyer_gstin|default:'' }}" class="w-full rounded-lg border border-brand-slate/25 px-3 py-2 text-sm uppercase outline-none focus:border-brand-red">
+            <input id="bState" list="stateList" type="text" placeholder="State (Code)" value="{{ quotation.buyer_state_label|default:'' }}" class="w-full rounded-lg border border-brand-slate/25 px-3 py-2 text-sm outline-none focus:border-brand-red">
           </div>
-          <input type="hidden" name="buyer_state_name" id="bStateName" value="">
-          <input type="hidden" name="buyer_state_code" id="bStateCode" value="">
+          <input type="hidden" name="buyer_state_name" id="bStateName" value="{{ quotation.buyer_state_name|default:'' }}">
+          <input type="hidden" name="buyer_state_code" id="bStateCode" value="{{ quotation.buyer_state_code|default:'' }}">
         </div>
       </div>
 
@@ -140,22 +141,22 @@
         <div class="space-y-2 border-t border-brand-slate/10 p-4">
           <div class="grid grid-cols-2 gap-2">
             <label class="block text-xs font-bold text-brand-charcoal/70">Delivery Note
-              <input name="delivery_note" class="mt-1 w-full rounded-lg border border-brand-slate/25 px-3 py-2 text-sm outline-none focus:border-brand-red">
+              <input name="delivery_note" value="{{ quotation.delivery_note|default:'' }}" class="mt-1 w-full rounded-lg border border-brand-slate/25 px-3 py-2 text-sm outline-none focus:border-brand-red">
             </label>
             <label class="block text-xs font-bold text-brand-charcoal/70">Mode / Terms of Payment
-              <input name="payment_terms" value="{{ default_payment_terms }}" class="mt-1 w-full rounded-lg border border-brand-slate/25 px-3 py-2 text-sm outline-none focus:border-brand-red">
+              <input name="payment_terms" value="{{ quotation.payment_terms|default:default_payment_terms }}" class="mt-1 w-full rounded-lg border border-brand-slate/25 px-3 py-2 text-sm outline-none focus:border-brand-red">
             </label>
             <label class="block text-xs font-bold text-brand-charcoal/70">Supplier's Ref.
-              <input name="supplier_ref" class="mt-1 w-full rounded-lg border border-brand-slate/25 px-3 py-2 text-sm outline-none focus:border-brand-red">
+              <input name="supplier_ref" value="{{ quotation.supplier_ref|default:'' }}" class="mt-1 w-full rounded-lg border border-brand-slate/25 px-3 py-2 text-sm outline-none focus:border-brand-red">
             </label>
             <label class="block text-xs font-bold text-brand-charcoal/70">Other Reference(s)
-              <input name="other_references" class="mt-1 w-full rounded-lg border border-brand-slate/25 px-3 py-2 text-sm outline-none focus:border-brand-red">
+              <input name="other_references" value="{{ quotation.other_references|default:'' }}" class="mt-1 w-full rounded-lg border border-brand-slate/25 px-3 py-2 text-sm outline-none focus:border-brand-red">
             </label>
             <label class="block text-xs font-bold text-brand-charcoal/70">Buyer's Order No.
-              <input name="buyer_order_no" class="mt-1 w-full rounded-lg border border-brand-slate/25 px-3 py-2 text-sm outline-none focus:border-brand-red">
+              <input name="buyer_order_no" value="{{ quotation.buyer_order_no|default:'' }}" class="mt-1 w-full rounded-lg border border-brand-slate/25 px-3 py-2 text-sm outline-none focus:border-brand-red">
             </label>
             <label class="block text-xs font-bold text-brand-charcoal/70">Order Date
-              <input type="date" name="order_date" class="mt-1 w-full rounded-lg border border-brand-slate/25 px-3 py-2 text-sm outline-none focus:border-brand-red">
+              <input type="date" name="order_date" value="{{ quotation.order_date|date:'Y-m-d'|default:'' }}" class="mt-1 w-full rounded-lg border border-brand-slate/25 px-3 py-2 text-sm outline-none focus:border-brand-red">
             </label>
           </div>
         </div>
@@ -166,23 +167,23 @@
         <div class="space-y-2 border-t border-brand-slate/10 p-4">
           <div class="grid grid-cols-2 gap-2">
             <label class="block text-xs font-bold text-brand-charcoal/70">Despatch Document Number
-              <input name="despatch_doc_number" class="mt-1 w-full rounded-lg border border-brand-slate/25 px-3 py-2 text-sm outline-none focus:border-brand-red">
+              <input name="despatch_doc_number" value="{{ quotation.despatch_doc_number|default:'' }}" class="mt-1 w-full rounded-lg border border-brand-slate/25 px-3 py-2 text-sm outline-none focus:border-brand-red">
             </label>
             <label class="block text-xs font-bold text-brand-charcoal/70">Delivery Note Date
-              <input type="date" name="delivery_note_date" class="mt-1 w-full rounded-lg border border-brand-slate/25 px-3 py-2 text-sm outline-none focus:border-brand-red">
+              <input type="date" name="delivery_note_date" value="{{ quotation.delivery_note_date|date:'Y-m-d'|default:'' }}" class="mt-1 w-full rounded-lg border border-brand-slate/25 px-3 py-2 text-sm outline-none focus:border-brand-red">
             </label>
             <label class="block text-xs font-bold text-brand-charcoal/70">Despatched Through
-              <input name="despatched_through" class="mt-1 w-full rounded-lg border border-brand-slate/25 px-3 py-2 text-sm outline-none focus:border-brand-red">
+              <input name="despatched_through" value="{{ quotation.despatched_through|default:'' }}" class="mt-1 w-full rounded-lg border border-brand-slate/25 px-3 py-2 text-sm outline-none focus:border-brand-red">
             </label>
             <label class="block text-xs font-bold text-brand-charcoal/70">Destination
-              <input name="destination" class="mt-1 w-full rounded-lg border border-brand-slate/25 px-3 py-2 text-sm outline-none focus:border-brand-red">
+              <input name="destination" value="{{ quotation.destination|default:'' }}" class="mt-1 w-full rounded-lg border border-brand-slate/25 px-3 py-2 text-sm outline-none focus:border-brand-red">
             </label>
           </div>
           <label class="block text-xs font-bold text-brand-charcoal/70">Terms &amp; Conditions
-            <textarea name="terms_conditions" rows="2" class="mt-1 w-full rounded-lg border border-brand-slate/25 px-3 py-2 text-sm outline-none focus:border-brand-red">{{ terms_conditions }}</textarea>
+            <textarea name="terms_conditions" rows="2" class="mt-1 w-full rounded-lg border border-brand-slate/25 px-3 py-2 text-sm outline-none focus:border-brand-red">{{ quotation.terms_conditions|default:terms_conditions }}</textarea>
           </label>
           <label class="block text-xs font-bold text-brand-charcoal/70">Note
-            <textarea name="notes" rows="2" class="mt-1 w-full rounded-lg border border-brand-slate/25 px-3 py-2 text-sm outline-none focus:border-brand-red"></textarea>
+            <textarea name="notes" rows="2" class="mt-1 w-full rounded-lg border border-brand-slate/25 px-3 py-2 text-sm outline-none focus:border-brand-red">{{ quotation.notes|default:'' }}</textarea>
           </label>
         </div>
       </details>
@@ -205,13 +206,15 @@
 
       <button type="submit"
               class="w-full rounded-xl bg-brand-red px-5 py-4 text-base font-extrabold uppercase tracking-wide text-white shadow-lg transition hover:bg-brand-red-dark active:scale-[0.99] disabled:opacity-60">
-        Save Quotation
+        {% if quotation %}Save Changes{% else %}Save Quotation{% endif %}
       </button>
       <p id="quoteError" class="hidden rounded-lg bg-red-50 px-3 py-2 text-sm font-semibold text-brand-red"></p>
     </div>
   </aside>
 
   <input type="hidden" name="items" id="itemsJson" value="[]">
+  {# Existing line items when editing — loaded into the cart by quotation_form.js #}
+  <script type="application/json" id="existingItems">{{ existing_items_json|safe }}</script>
 </form>
 {% endblock %}
 

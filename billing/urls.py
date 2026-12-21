@@ -28,10 +28,12 @@ urlpatterns = [
     path("purchases/", views.purchases, name="purchases"),
     path("purchases/new/", views.purchase_new, name="purchase_new"),
     path("purchases/<int:pk>/edit/", views.purchase_edit, name="purchase_edit"),
+    path("purchases/<int:pk>/payment/", views.purchase_payment, name="purchase_payment"),
     path("purchases/<int:pk>/delete/", views.purchase_delete, name="purchase_delete"),
     # Quotations (Approve → Invoice / Deny)
     path("quotations/", views.quotations, name="quotations"),
     path("quotations/new/", views.quotation_new, name="quotation_new"),
+    path("quotations/<int:pk>/edit/", views.quotation_edit, name="quotation_edit"),
     path("quotations/<int:pk>/approve/", views.quotation_approve, name="quotation_approve"),
     path("quotations/<int:pk>/deny/", views.quotation_deny, name="quotation_deny"),
     path("quotations/<int:pk>/delete/", views.quotation_delete, name="quotation_delete"),

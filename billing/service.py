@@ -1,7 +1,8 @@
 """
-Invoice creation service: validates the POS payload, allocates the date-based
-`INF-DDMMYYNNNN` number, snapshots line items, computes CGST/SGST/IGST + HSN
-grouping + round-off + amount in words, and builds WhatsApp share links.
+Invoice creation service: validates the POS payload, allocates the
+financial-year `INF-26/27-0001` number, snapshots line items, computes
+CGST/SGST/IGST + HSN grouping + round-off + amount in words, and builds
+WhatsApp share links.
 
 Also hosts the Purchase (stock-in → Expense) and Quotation (approve → Invoice)
 business logic so every atomic workflow lives in one tested place.
@@ -26,11 +27,15 @@ from .models import (
     Product,
     PurchaseBill,
     PurchaseBillItem,
+    PAYMENT_STATUS_CHOICES,
     PURCHASE_PAYMENT_MODE_CHOICES,
     Quotation,
     QuotationItem,
 )
 from .words import amount_in_words, tax_in_words
+
+# Valid payment-status values (the *keys* of PAYMENT_STATUS_CHOICES)
+PAYMENT_STATUS_CHOICES_KEYS = frozenset(key for key, _label in PAYMENT_STATUS_CHOICES)
 
 
 class InvoiceError(ValueError):
@@ -53,19 +58,32 @@ def _parse_date(value):
     raise InvoiceError(f"Invalid date: {text}")
 
 
+def _fy_start(on_date) -> int:
+    """Financial-year start year: 1 Apr 2026 – 31 Mar 2027 belongs to 2026."""
+    return on_date.year if on_date.month >= 4 else on_date.year - 1
+
+
+def financial_year_label(on_date) -> str:
+    """`26/27` for any date inside FY 2026-27 (1 April – 31 March)."""
+    start = _fy_start(on_date)
+    return f"{start % 100:02d}/{(start + 1) % 100:02d}"
+
+
 def allocate_invoice_number(on_date=None) -> str:
-    """`INF-DDMMYYNNNN` for the document date — serial 0001–9999 per calendar
-    year (restarts fresh from 0001 every 1 January).
+    """`INF-26/27-0001` for the document date — prefix, financial year (Apr–Mar)
+    and a serial of 0001–9999 that restarts fresh from 0001 every 1 April.
 
     Allocation bumps a locked YearSequence row inside `transaction.atomic()`,
-    so concurrent billing can never hand out the same number twice.
+    so concurrent billing can never hand out the same number twice. The row is
+    keyed by the *financial* year, so 1 January does not reset the counter —
+    it keeps running until 31 March.
     """
     on_date = on_date or timezone.localdate()
     return _doc_number("INF-", on_date, next_serial(YearSequence.KIND_INVOICE, on_date))
 
 
 def allocate_quotation_number(on_date=None) -> str:
-    """`QTN-DDMMYYNNNN` — same safe yearly counter, quotation namespace."""
+    """`QTN-26/27-0001` — same safe financial-year counter, quotation namespace."""
     on_date = on_date or timezone.localdate()
     return _doc_number("QTN-", on_date, next_serial(YearSequence.KIND_QUOTATION, on_date))
 
@@ -73,28 +91,33 @@ def allocate_quotation_number(on_date=None) -> str:
 def peek_next_invoice_number(on_date=None) -> str:
     """Non-allocating preview of the next invoice number (safe for views)."""
     on_date = on_date or timezone.localdate()
-    seq = YearSequence.objects.filter(kind=YearSequence.KIND_INVOICE, year=on_date.year).first()
+    seq = YearSequence.objects.filter(
+        kind=YearSequence.KIND_INVOICE, year=_fy_start(on_date)
+    ).first()
     return _doc_number("INF-", on_date, (seq.last_no if seq else 0) + 1)
 
 
 def peek_next_quotation_number(on_date=None) -> str:
     """Non-allocating preview of the next quotation number."""
     on_date = on_date or timezone.localdate()
-    seq = YearSequence.objects.filter(kind=YearSequence.KIND_QUOTATION, year=on_date.year).first()
+    seq = YearSequence.objects.filter(
+        kind=YearSequence.KIND_QUOTATION, year=_fy_start(on_date)
+    ).first()
     return _doc_number("QTN-", on_date, (seq.last_no if seq else 0) + 1)
 
 
 def next_serial(kind: str, on_date) -> int:
-    """Atomically bump and return the yearly serial for `kind` in `on_date.year`."""
+    """Atomically bump and return the FY serial for `kind` in `on_date`'s year."""
+    year = _fy_start(on_date)
     for _attempt in range(5):
         try:
             with transaction.atomic():
                 seq, _created = YearSequence.objects.select_for_update().get_or_create(
-                    kind=kind, year=on_date.year, defaults={"last_no": 0}
+                    kind=kind, year=year, defaults={"last_no": 0}
                 )
                 if seq.last_no >= 9999:
                     raise InvoiceError(
-                        f"Yearly serial limit reached for {on_date.year} (9999 documents)."
+                        f"Yearly serial limit reached for {year} (9999 documents)."
                     )
                 seq.last_no += 1
                 seq.save(update_fields=["last_no", "updated_at"])
@@ -105,7 +128,8 @@ def next_serial(kind: str, on_date) -> int:
 
 
 def _doc_number(prefix: str, on_date, serial: int) -> str:
-    return f"{prefix}{on_date.strftime('%d%m%y')}{serial:04d}"
+    """`INF-26/27-0001` — prefix + financial year + 4-digit serial."""
+    return f"{prefix}{financial_year_label(on_date)}-{serial:04d}"
 
 
 def _state_block(payload: dict, prefix: str) -> dict:
@@ -302,7 +326,7 @@ def create_invoice(payload: dict) -> Invoice:
     )
 
     with transaction.atomic():
-        # INF-DDMMYYNNNN allocated under the YearSequence lock in the same
+        # INF-26/27-0001 allocated under the YearSequence lock in the same
         # transaction as the insert — concurrent bills can never collide.
         invoice.invoice_number = allocate_invoice_number(invoice_date)
         invoice.save()
@@ -367,24 +391,15 @@ def build_quotation_message(quotation: Quotation, company: CompanyProfile) -> st
     return "\n".join(lines)
 
 
-def create_quotation(payload: dict) -> Quotation:
-    """Creates a Quotation + QuotationItem rows from the form payload.
+def _quotation_fields(payload: dict, company: CompanyProfile, lines: list) -> dict:
+    """Validated model fields for a Quotation built from a form/JSON payload.
 
-    Mirrors `create_invoice` (same GST maths, parties and metadata) but has no
-    payment block — a quotation is approved or denied, never partially paid.
+    Shared by `create_quotation` and `update_quotation` so an edit recomputes
+    exactly the same parties, metadata and GST totals as the original create.
     """
-    if not isinstance(payload, dict):
-        raise InvoiceError("Invalid payload.")
-
     consignee = _state_block(payload, "consignee")
     if not consignee["name"]:
         raise InvoiceError("Consignee / customer name is required.")
-
-    raw_items = payload.get("items") or []
-    if not raw_items:
-        raise InvoiceError("Add at least one item to the quotation.")
-
-    company = CompanyProfile.load()
 
     has_buyer = bool(payload.get("has_buyer"))
     buyer = _state_block(payload, "buyer") if has_buyer else {
@@ -395,7 +410,6 @@ def create_quotation(payload: dict) -> Quotation:
     supply_state_name = (buyer["state_name"] if has_buyer and buyer["state_name"] else consignee["state_name"])
     same_state = _same_state_flag(company, supply_state_name, supply_state_code)
 
-    lines = _normalise_lines(raw_items)
     totals = compute_totals(
         [{"hsn_sac": l["hsn_sac"], "gst_rate": l["gst_rate"], "amount": l["amount"]} for l in lines],
         same_state,
@@ -408,68 +422,122 @@ def create_quotation(payload: dict) -> Quotation:
     if payload.get("customer_id"):
         customer = Customer.objects.filter(pk=payload.get("customer_id")).first()
 
-    quote_date = _parse_date(payload.get("quote_date")) or timezone.localdate()
-    valid_until = _parse_date(payload.get("valid_until"))
+    return {
+        "customer": customer,
+        "quote_date": _parse_date(payload.get("quote_date")) or timezone.localdate(),
+        "valid_until": _parse_date(payload.get("valid_until")),
+        "consignee_name": consignee["name"],
+        "consignee_address": consignee["address"],
+        "consignee_gstin": consignee["gstin"],
+        "consignee_state_name": consignee["state_name"],
+        "consignee_state_code": consignee["state_code"],
+        "has_buyer": has_buyer,
+        "buyer_name": buyer["name"],
+        "buyer_address": buyer["address"],
+        "buyer_gstin": buyer["gstin"],
+        "buyer_state_name": buyer["state_name"],
+        "buyer_state_code": buyer["state_code"],
+        "delivery_note": str(meta.get("delivery_note") or ""),
+        "payment_terms": str(meta.get("payment_terms") or company.default_payment_terms or ""),
+        "supplier_ref": str(meta.get("supplier_ref") or ""),
+        "other_references": str(meta.get("other_references") or ""),
+        "buyer_order_no": str(meta.get("buyer_order_no") or ""),
+        "order_date": _parse_date(meta.get("order_date")),
+        "despatch_doc_number": str(dispatch.get("despatch_doc_number") or ""),
+        "delivery_note_date": _parse_date(dispatch.get("delivery_note_date")),
+        "despatched_through": str(dispatch.get("despatched_through") or ""),
+        "destination": str(dispatch.get("destination") or ""),
+        "terms_conditions": str(dispatch.get("terms_conditions") or company.terms_conditions or ""),
+        "notes": str(dispatch.get("notes") or ""),
+        "same_state": same_state,
+        "subtotal": totals["subtotal"],
+        "cgst_amount": totals["cgst_amount"],
+        "sgst_amount": totals["sgst_amount"],
+        "igst_amount": totals["igst_amount"],
+        "tax_amount": totals["tax_amount"],
+        "round_off": totals["round_off"],
+        "total_amount": totals["total_amount"],
+        "amount_in_words": amount_in_words(totals["total_amount"]),
+        "tax_in_words": tax_in_words(totals["tax_amount"]),
+    }
 
-    quotation = Quotation(
-        customer=customer,
-        quote_date=quote_date,
-        valid_until=valid_until,
-        consignee_name=consignee["name"],
-        consignee_address=consignee["address"],
-        consignee_gstin=consignee["gstin"],
-        consignee_state_name=consignee["state_name"],
-        consignee_state_code=consignee["state_code"],
-        has_buyer=has_buyer,
-        buyer_name=buyer["name"],
-        buyer_address=buyer["address"],
-        buyer_gstin=buyer["gstin"],
-        buyer_state_name=buyer["state_name"],
-        buyer_state_code=buyer["state_code"],
-        delivery_note=str(meta.get("delivery_note") or ""),
-        payment_terms=str(meta.get("payment_terms") or company.default_payment_terms or ""),
-        supplier_ref=str(meta.get("supplier_ref") or ""),
-        other_references=str(meta.get("other_references") or ""),
-        buyer_order_no=str(meta.get("buyer_order_no") or ""),
-        order_date=_parse_date(meta.get("order_date")),
-        despatch_doc_number=str(dispatch.get("despatch_doc_number") or ""),
-        delivery_note_date=_parse_date(dispatch.get("delivery_note_date")),
-        despatched_through=str(dispatch.get("despatched_through") or ""),
-        destination=str(dispatch.get("destination") or ""),
-        terms_conditions=str(dispatch.get("terms_conditions") or company.terms_conditions or ""),
-        notes=str(dispatch.get("notes") or ""),
-        same_state=same_state,
-        subtotal=totals["subtotal"],
-        cgst_amount=totals["cgst_amount"],
-        sgst_amount=totals["sgst_amount"],
-        igst_amount=totals["igst_amount"],
-        tax_amount=totals["tax_amount"],
-        round_off=totals["round_off"],
-        total_amount=totals["total_amount"],
-        amount_in_words=amount_in_words(totals["total_amount"]),
-        tax_in_words=tax_in_words(totals["tax_amount"]),
-    )
+
+def _quotation_item_rows(quotation: Quotation, lines: list) -> list:
+    return [
+        QuotationItem(
+            quotation=quotation,
+            product=line["product"],
+            product_name=line["description"],
+            hsn_sac=line["hsn_sac"],
+            gst_rate=line["gst_rate"],
+            unit=line["unit"],
+            quantity=line["qty"],
+            unit_price=line["rate"],
+            unit_cost=line["cost"],
+            line_total=line["amount"],
+        )
+        for line in lines
+    ]
+
+
+def create_quotation(payload: dict) -> Quotation:
+    """Creates a Quotation + QuotationItem rows from the form payload.
+
+    Mirrors `create_invoice` (same GST maths, parties and metadata) but has no
+    payment block — a quotation is approved or denied, never partially paid.
+    """
+    if not isinstance(payload, dict):
+        raise InvoiceError("Invalid payload.")
+
+    raw_items = payload.get("items") or []
+    if not raw_items:
+        raise InvoiceError("Add at least one item to the quotation.")
+
+    company = CompanyProfile.load()
+    lines = _normalise_lines(raw_items)
+    fields = _quotation_fields(payload, company, lines)
+
+    quotation = Quotation(**fields)
+    with transaction.atomic():
+        quotation.quote_no = allocate_quotation_number(fields["quote_date"])
+        quotation.save()
+        QuotationItem.objects.bulk_create(_quotation_item_rows(quotation, lines))
+
+    quotation.refresh_from_db()
+    return quotation
+
+
+def update_quotation(quotation: Quotation, payload: dict) -> Quotation:
+    """Edits an existing quotation: parties, dates, metadata and line items.
+
+    The quote number never changes (it was already allocated) and an
+    APPROVED quotation that has been invoiced can no longer be edited —
+    the invoice it produced is the live document then.
+    """
+    if not isinstance(payload, dict):
+        raise InvoiceError("Invalid payload.")
+
+    raw_items = payload.get("items") or []
+    if not raw_items:
+        raise InvoiceError("Add at least one item to the quotation.")
+
+    company = CompanyProfile.load()
+    lines = _normalise_lines(raw_items)
+    fields = _quotation_fields(payload, company, lines)
 
     with transaction.atomic():
-        quotation.quote_no = allocate_quotation_number(quote_date)
-        quotation.save()
-        QuotationItem.objects.bulk_create(
-            [
-                QuotationItem(
-                    quotation=quotation,
-                    product=line["product"],
-                    product_name=line["description"],
-                    hsn_sac=line["hsn_sac"],
-                    gst_rate=line["gst_rate"],
-                    unit=line["unit"],
-                    quantity=line["qty"],
-                    unit_price=line["rate"],
-                    unit_cost=line["cost"],
-                    line_total=line["amount"],
-                )
-                for line in lines
-            ]
-        )
+        locked = Quotation.objects.select_for_update().get(pk=quotation.pk)
+        if locked.status == "APPROVED" and locked.converted_invoice_id:
+            raise InvoiceError(
+                f"{locked.quote_no} was already invoiced as "
+                f"{locked.converted_invoice.invoice_number} — edit that invoice instead."
+            )
+        for name, value in fields.items():
+            setattr(locked, name, value)
+        locked.save()
+
+        locked.items.all().delete()
+        QuotationItem.objects.bulk_create(_quotation_item_rows(locked, lines))
 
     quotation.refresh_from_db()
     return quotation
@@ -478,7 +546,7 @@ def create_quotation(payload: dict) -> Quotation:
 def approve_quotation(quotation: Quotation) -> Invoice:
     """Converts an APPROVED quotation into a live invoice (idempotent).
 
-    Inside one transaction: allocate `INF-DDMMYYNNNN`, copy every party / GST /
+    Inside one transaction: allocate `INF-26/27-0001`, copy every party / GST /
     dispatch / line-item field, deduct stock, and link the two documents.
     The new bill is raised as **Due** (payment mode Credit, due in 15 days).
     """
@@ -649,12 +717,39 @@ def _purchase_expense_title(bill_no: str, supplier: str) -> str:
     return f"Purchase Bill #{bill_no} - {supplier}"
 
 
+def _payment_state(data: dict, mode: str, total: Decimal) -> tuple:
+    """(payment_status, amount_paid) for a purchase bill.
+
+    The form may set both explicitly. When the fields are absent the state is
+    derived from the payment mode — Credit = Due, every other mode = Paid — so
+    older clients and tests keep behaving exactly as before.
+    """
+    status = str(data.get("payment_status") or "").strip()
+    if status not in PAYMENT_STATUS_CHOICES_KEYS:
+        status = "Due" if mode == "CREDIT" else "Paid"
+
+    raw_paid = data.get("amount_paid")
+    paid = as_decimal(raw_paid) if raw_paid not in (None, "") else Decimal("0")
+
+    if status == "Paid":
+        paid = total
+    elif status == "Due":
+        paid = Decimal("0.00")
+    else:  # Partial
+        if paid <= 0 or paid >= total:
+            raise InvoiceError(
+                "Partially Paid needs an amount already paid between ₹0 and the bill total."
+            )
+    return status, money(paid)
+
+
 def create_purchase(data: dict, bill_file=None) -> PurchaseBill:
     """Stocks in every line, refreshes cost prices and creates the Expense."""
     bill_no, supplier, bill_date, mode, total, lines = _validate_purchase(data)
     notes = str(data.get("notes") or "").strip()
     supplier_phone = str(data.get("supplier_phone") or "").strip()
     supplier_gstin = str(data.get("supplier_gstin") or "").strip().upper()
+    payment_status, amount_paid = _payment_state(data, mode, total)
 
     with transaction.atomic():
         bill = PurchaseBill.objects.create(
@@ -664,6 +759,8 @@ def create_purchase(data: dict, bill_file=None) -> PurchaseBill:
             supplier_gstin=supplier_gstin,
             bill_date=bill_date,
             payment_mode=mode,
+            payment_status=payment_status,
+            amount_paid=amount_paid,
             total_amount=total,
             bill_file=bill_file,
             notes=notes,
@@ -706,6 +803,7 @@ def update_purchase(bill: PurchaseBill, data: dict, bill_file=None) -> PurchaseB
     """Reverses the old stock, applies the new lines and re-syncs the Expense."""
     bill_no, supplier, bill_date, mode, total, lines = _validate_purchase(data)
     notes = str(data.get("notes") or "").strip()
+    payment_status, amount_paid = _payment_state(data, mode, total)
 
     with transaction.atomic():
         locked = PurchaseBill.objects.select_for_update().get(pk=bill.pk)
@@ -720,6 +818,8 @@ def update_purchase(bill: PurchaseBill, data: dict, bill_file=None) -> PurchaseB
         locked.supplier_gstin = str(data.get("supplier_gstin") or "").strip().upper()
         locked.bill_date = bill_date
         locked.payment_mode = mode
+        locked.payment_status = payment_status
+        locked.amount_paid = amount_paid
         locked.total_amount = total
         locked.notes = notes
         if bill_file:

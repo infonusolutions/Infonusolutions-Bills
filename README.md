@@ -60,13 +60,20 @@ python manage.py runserver 8080      # http://127.0.0.1:8080
   (pre-filled with the e-mail from Company Settings, sender = *Default from e-mail*).
 - **Category dropdown** — *Add Item* and *Edit Item* use a `<select>` of existing
   categories with a **“➕ New category…”** option that reveals a free-text box.
-- **`INF-DDMMYYNNNN` / `QTN-DDMMYYNNNN` document numbers** — every invoice and quotation
-  number is allocated atomically with a **yearly** serial (`INF-1612260001`,
-  `QTN-1612260001`, serial 0001–9999 restarting each 1 January); see §4a.
+- **`INF-26/27-0001` / `QTN-26/27-0001` document numbers** — every invoice and quotation
+  number is allocated atomically with a **financial-year** (1 Apr – 31 Mar) serial
+  (`INF-26/27-0040`, `QTN-26/27-0005`, serial 0001–9999 restarting each 1 April);
+  see §4a.
 - **Purchases (stock in)** — supplier bills at `/purchases/` raise stock, update cost
-  price and post an automatic *Stock Purchase* expense; see §4b.
+  price and post an automatic *Stock Purchase* expense; **All · Paid · Due · Partially
+  Paid** filter chips, a **Pay** action per unpaid bill and a dealer/supplier payments
+  ledger; see §4b.
 - **Quotations** — `/quotations/` with **Approve → GST invoice** (Due / Credit, +15 days)
-  or **Deny with a reason**; see §4c.
+  or **Deny with a reason**; a **PENDING / DENIED quote can be edited** (parties, dates,
+  terms, full line grid) until it is invoiced; see §4c.
+- **Customer payment totals** — the Customers list has a **Payments** column per customer:
+  Paid (settled invoices) plus **Due** and **Partial** balances with counts, so you can see
+  at a glance who still owes money.
 - **In-app PDF viewer** — PDF.js modal on every page plus a standalone
   `/invoices/<id>/view/` page with zoom / fit / print / download / WhatsApp; see §4d.
 - **KreatiV branding** — a sticky *Powered by KreatiV* app footer on every page and
@@ -136,31 +143,40 @@ Notes:
 
 ---
 
-## 4a. Document numbering — `INF-DDMMYYNNNN` / `QTN-DDMMYYNNNN`
+## 4a. Document numbering — `INF-26/27-0001` / `QTN-26/27-0001`
 
 - `billing/service.py` → `allocate_invoice_number()` / `allocate_quotation_number()`
-  allocate **`INF-` + `DDMMYY` + `NNNN`** (e.g. `INF-1612260038`) and
-  **`QTN-` + `DDMMYY` + `NNNN`** (e.g. `QTN-1612260004`) — one dash after the prefix
-  only; the date (`DDMMYY`) and the serial (`NNNN`) are joined directly.
-- The 4-digit serial `0001–9999` is **per calendar year, per document kind**, and
-  restarts fresh from `0001` every 1 January (keyed off the document date's year).
+  allocate **`INF-` + `YY/YY` + `-NNNN`** (e.g. `INF-26/27-0040`) and
+  **`QTN-` + `YY/YY` + `-NNNN`** (e.g. `QTN-26/27-0005`) — the `YY/YY` label is the
+  **financial year** (1 April – 31 March), so December 2026 bills read `26/27` and
+  April 2027 bills read `27/28`.
+- The 4-digit serial `0001–9999` is **per financial year, per document kind**, and
+  restarts fresh from `0001` every **1 April** — 1 January does *not* reset it
+  (keyed off `_fy_start(document date)`).
 - Concurrency-safe: a `YearSequence` row (`kind + year`, unique) is locked with
   `select_for_update()` inside `transaction.atomic()`; an `IntegrityError` on first
   creation is retried, so two simultaneous bills can never share a number. The serial
   only ever grows, so deleting a document never re-issues its number.
 - The exact string is used for `Invoice.invoice_number`, the `Invoice No.` field in the
-  PDF, WhatsApp messages, e-mail bodies and the PDF filename (`INF-1612260038.pdf`).
+  PDF, WhatsApp messages, e-mail bodies and the PDF filename — `/` is stripped for the
+  file name (`INF-2627-0040.pdf`).
 - Applies to POS bills **and** invoices converted from quotations. **Purchases keep the
   supplier's own bill number** (e.g. `SUP/24-25/1187`) — it is typed in, never allocated.
-- *Company Settings* shows the scheme (`Numbering: INF-DDMMYYNNNN · QTN-DDMMYYNNNN`)
-  with a live preview of the next number. Existing documents were re-keyed to this
-  scheme by migration `0006` (which also replaced the per-day `DailySequence` counter
-  with `YearSequence`); the old prefix/digits/next fields were dropped in `0005`.
+- **Existing documents are not renumbered**: the 39 invoices and 4 quotations already in
+  the database keep their old `INF-DDMMYYNNNN` numbers (migration `0006` re-keyed them
+  once, before this scheme); only documents created after the change get the FY format.
+  The yearly counter continues from the stored `year=2026` row, so the next number is
+  `INF-26/27-0040`.
+- *Company Settings* shows the scheme (`Numbering: INF-26/27-0001 · QTN-26/27-0001`)
+  with a live preview of the next number. The old prefix/digits/next fields were dropped
+  in `0005`.
 
 ## 4b. Purchases (stock-in bills) → Expenses
 
 - `/purchases/` lists supplier bills; `/purchases/new/` and `/purchases/<id>/edit/` use a
-  line grid (product, qty, unit cost, line total).
+  line grid (product, qty, unit cost, line total) plus **Payment Mode · Payment Status ·
+  Amount Paid** fields (status follows the mode — Credit → Due, else Paid — until you
+  pick it yourself).
 - `billing/service.py` → `create_purchase` / `update_purchase` / `delete_purchase`, all
   atomic:
   - **Save** → `Product.stock += qty`, `Product.cost_price = unit_cost`, and an automatic
@@ -171,6 +187,15 @@ Notes:
   - **Delete** → reverses stock and deletes the linked expense.
 - Stock shifts always re-read the row with `select_for_update()` so a stale in-memory
   `Product` can never clobber a reversal.
+- **Paid / Due / Partial view filters** — chips above the list (`?status=Paid|Due|Partial`)
+  with per-status counts, the outstanding total in the summary line, and a **Pay** action
+  per unpaid bill (`POST /purchases/<id>/payment/`, amount modal): partial payments move
+  Due → Partial, paying the balance moves the bill to **Paid** (`payment_status` +
+  `amount_paid` fields, migration `0007`; existing bills were backfilled — Credit → Due,
+  everything else → Paid).
+- **Dealer / Supplier payments ledger** — a collapsible panel above the list totals each
+  supplier's billed / paid / outstanding amounts and their bill status split
+  (paid · partial · due), sorted by what you still owe.
 
 ## 4c. Quotations → invoices
 
@@ -181,8 +206,14 @@ Notes:
   metadata grid, dispatch block, terms) and carries `valid_until`, `status`
   (`PENDING | APPROVED | DENIED`) and an optional `denial_reason`.
 - **Approve** (`POST /quotations/<id>/approve/`, confirm dialog, idempotent): allocates a
-  fresh `INF-DDMMYYNNNN` invoice, deducts stock, links it via a `OneToOneField`, and opens
+  fresh `INF-26/27-NNNN` invoice, deducts stock, links it via a `OneToOneField`, and opens
   the bill as **Due · Credit · due + 15 days**. Approving twice does not double-charge.
+- **Edit** (`GET/POST /quotations/<id>/edit/`): every field — parties, dates, metadata,
+  dispatch block, terms and the full line grid — can be changed while the quote is
+  `PENDING` or `DENIED` (same form as *New Quotation*, prefilled, cart seeded from the
+  stored items). Once approved **and** converted to an invoice the quote is locked: the
+  invoice it produced is the live document, and the edit route redirects with an error.
+  The quote number never changes.
 - **Deny** (`POST /quotations/<id>/deny/`): stores `DENIED` + optional reason — no
   invoice, no stock movement, no revenue impact.
 - **PDF**: `GET /quotations/<id>/pdf/` renders the *same* `invoice_pdf.html` layout with
@@ -229,7 +260,7 @@ filename="<no>.pdf"`, which the viewer relies on) or `?mode=download`. The legac
 | :--- | :--- |
 | `billing/gst.py` | `line_amount`, `tax_for` (CGST/SGST split or IGST), `compute_totals` (subtotal → tax → round-off), `build_hsn_groups` (HSN/SAC + rate grouping), `rate_label` |
 | `billing/words.py` | `amount_in_words`, `tax_in_words` via `num2words(en_IN)` |
-| `billing/service.py` | invoice creation: validation, atomic `INF-DDMMYYNNNN` number allocation, line snapshots, totals, stock sync, WhatsApp message; also quotations (`create/approve/deny_quotation`) and purchases (`create/update/delete_purchase`) |
+| `billing/service.py` | invoice creation: validation, atomic `INF-26/27-0001` number allocation, line snapshots, totals, stock sync, WhatsApp message; also quotations (`create/update/approve/deny_quotation`) and purchases (`create/update/delete_purchase` + payment status) |
 | `static/js/pos.js` | mirrors `compute_totals` client-side so the screen matches the PDF to the paisa, with an offline number-to-words implementation |
 
 Rounding is `Decimal` + `ROUND_HALF_UP` to 2 decimals; the grand total is rounded to the
@@ -290,10 +321,11 @@ history survives product edits) · `Expense` (for true net profit/loss).
 Add-ons (migrations `0005` + `0006`):
 
 - `YearSequence` — `kind` (`invoice | quotation`) + `year` (unique) + `last_no`; powers
-  the atomic `INF-DDMMYYNNNN` / `QTN-DDMMYYNNNN` allocators (replaced the per-day
+  the atomic `INF-26/27-0001` / `QTN-26/27-0001` allocators (replaced the per-day
   `DailySequence` counter in migration `0006`, which also re-keyed existing documents).
 - `PurchaseBill` + `PurchaseBillItem` — supplier stock-in bills; `expense` FK links the
-  auto-created `Expense`.
+  auto-created `Expense`; migration `0007` adds `payment_status` (`Paid | Due | Partial`)
+  + `amount_paid` → derived `balance_due` (supplier payments, see §4b).
 - `Quotation` + `QuotationItem` — GST quotations with `status`, `valid_until`,
   `denial_reason` and `converted_invoice` (`OneToOneField → Invoice`); `QuotationItem`
   exposes `description` / `qty` / `amount` aliases so the shared PDF template renders

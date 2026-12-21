@@ -129,7 +129,7 @@ class CompanyProfile(models.Model):
         default="This is a Computer Generated Invoice",
     )
 
-    # Integrations (numbering is INF-DDMMYYNNNN, yearly serial via YearSequence)
+    # Integrations (numbering is INF-26/27-0001, FY serial via YearSequence)
     site_url = models.URLField(
         default="http://localhost:8000",
         help_text="Public base URL used inside WhatsApp PDF links.",
@@ -454,18 +454,20 @@ class Expense(models.Model):
 
 
 # --------------------------------------------------------------------------- #
-# YearSequence — concurrency-safe INF-DDMMYYNNNN document numbering
+# YearSequence — concurrency-safe INF-26/27-0001 document numbering
 # --------------------------------------------------------------------------- #
 class YearSequence(models.Model):
-    """Per-year serial counter so `INF-DDMMYYNNNN` numbers can never collide.
+    """Per-financial-year serial counter so `INF-26/27-0001` numbers can never collide.
 
-    One row per (document kind, calendar year). `last_no` is the highest serial
-    handed out for that year — it only ever grows, so deleting a document can
-    never make a number be reused. The row is locked with `select_for_update()`
-    inside `transaction.atomic()` while a number is allocated, which serialises
-    concurrent billing even on multi-worker deployments (and SQLite takes a
-    whole-DB write lock anyway). Serials run 0001–9999 per calendar year and
-    restart fresh from 0001 every 1 January.
+    One row per (document kind, financial year). `year` holds the *start* year
+    of the financial year (FY 2026-27 → 2026) and `last_no` is the highest
+    serial handed out for that year — it only ever grows, so deleting a document
+    can never make a number be reused. The row is locked with
+    `select_for_update()` inside `transaction.atomic()` while a number is
+    allocated, which serialises concurrent billing even on multi-worker
+    deployments (and SQLite takes a whole-DB write lock anyway). Serials run
+    0001–9999 per financial year and restart fresh from 0001 every 1 April
+    (1 January does not reset the counter).
     """
 
     KIND_INVOICE = "invoice"
@@ -497,6 +499,19 @@ class PurchaseBill(models.Model):
     supplier_gstin = models.CharField("Supplier GSTIN / UIN", max_length=20, blank=True, default="")
     bill_date = models.DateField()
     payment_mode = models.CharField(max_length=10, choices=PURCHASE_PAYMENT_MODE_CHOICES, default="CASH")
+    payment_status = models.CharField(
+        max_length=10,
+        choices=PAYMENT_STATUS_CHOICES,
+        default="Paid",
+        help_text="Paid = settled with the supplier, Due = nothing paid, Partial = part paid.",
+    )
+    amount_paid = models.DecimalField(
+        "Amount paid",
+        max_digits=14,
+        decimal_places=2,
+        default=Decimal("0"),
+        help_text="How much of this bill has already been paid to the supplier.",
+    )
     total_amount = models.DecimalField(max_digits=14, decimal_places=2, default=0)
     bill_file = models.FileField(
         "Supplier bill scan / PDF",
@@ -521,6 +536,14 @@ class PurchaseBill(models.Model):
     @property
     def payment_mode_display_short(self) -> str:
         return self.get_payment_mode_display()
+
+    @property
+    def balance_due(self) -> Decimal:
+        """Still to be paid to the supplier: 0 once the bill is fully paid."""
+        if self.payment_status == "Paid":
+            return Decimal("0.00")
+        balance = self.total_amount - (self.amount_paid or Decimal("0"))
+        return balance if balance > 0 else Decimal("0.00")
 
 
 class PurchaseBillItem(models.Model):

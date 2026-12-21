@@ -11,6 +11,7 @@ from __future__ import annotations
 import io
 import json
 import zipfile
+from collections import defaultdict
 from datetime import timedelta
 from decimal import Decimal
 from pathlib import Path
@@ -40,6 +41,7 @@ from .models import (
     InvoiceItem,
     Product,
     PurchaseBill,
+    PAYMENT_STATUS_CHOICES,
     PURCHASE_PAYMENT_MODE_CHOICES,
     Quotation,
 )
@@ -58,6 +60,7 @@ from .service import (
     peek_next_quotation_number,
     quote_totals,
     update_purchase,
+    update_quotation,
     whatsapp_link,
 )
 
@@ -336,10 +339,13 @@ def _pdf_response(request, output, number: str) -> FileResponse:
     """
     mode = (request.GET.get("mode") or ("download" if request.GET.get("download") else "inline")).lower()
     as_attachment = mode in ("download", "attachment")
+    # The document number can carry a financial-year slash (`INF-26/27-0001`) which
+    # is illegal in file names — keep the header identical to the file on disk.
+    safe = "".join(ch for ch in str(number) if ch.isalnum() or ch in "-_")
     return FileResponse(
         open(output, "rb"),
         as_attachment=as_attachment,
-        filename=f"{number}.pdf",
+        filename=f"{safe}.pdf",
         content_type="application/pdf",
     )
 
@@ -512,13 +518,50 @@ def customers(request):
     qs = Customer.objects.all()
     if q:
         qs = qs.filter(Q(name__icontains=q) | Q(phone__icontains=q) | Q(gstin__icontains=q))
+
+    # One pass over the invoices → Paid / Due / Partial buckets per customer.
+    zero = Decimal("0.00")
+    stats = defaultdict(
+        lambda: {
+            "paid": zero, "due": zero, "partial": zero,
+            "paid_n": 0, "due_n": 0, "partial_n": 0,
+        }
+    )
+    for row in Invoice.objects.values(
+        "customer_id", "payment_status", "total_amount", "amount_paid"
+    ):
+        if row["customer_id"] is None:
+            continue
+        bucket = stats[row["customer_id"]]
+        status = row["payment_status"]
+        if status == "Paid":
+            bucket["paid"] += row["total_amount"]
+            bucket["paid_n"] += 1
+            continue
+        balance = row["total_amount"] - (row["amount_paid"] or zero)
+        if balance < zero:
+            balance = zero
+        if status == "Due":
+            bucket["due"] += balance
+            bucket["due_n"] += 1
+        elif status == "Partial":
+            bucket["partial"] += balance
+            bucket["partial_n"] += 1
+
     rows = []
     for c in qs:
+        bucket = stats.get(c.pk)
         rows.append(
             {
                 "obj": c,
                 "spend": c.total_spend,
                 "count": c.invoice_count,
+                "paid": bucket["paid"] if bucket else zero,
+                "due": bucket["due"] if bucket else zero,
+                "partial": bucket["partial"] if bucket else zero,
+                "paid_n": bucket["paid_n"] if bucket else 0,
+                "due_n": bucket["due_n"] if bucket else 0,
+                "partial_n": bucket["partial_n"] if bucket else 0,
             }
         )
     return render(request, "customers.html", {"page": "customers", "rows": rows, "q": q})
@@ -1140,12 +1183,49 @@ def purchases(request):
 
     q = request.GET.get("q", "").strip()
     mode = request.GET.get("mode", "").strip()
+    status = request.GET.get("status", "").strip()
     qs = PurchaseBill.objects.all()
     if q:
         qs = qs.filter(Q(bill_no__icontains=q) | Q(supplier_name__icontains=q))
     if mode:
         qs = qs.filter(payment_mode=mode)
-    rows = qs.select_related("expense")[:500]
+
+    base_qs = qs
+    if status in ("Paid", "Due", "Partial"):
+        qs = qs.filter(payment_status=status)
+    rows = list(qs.select_related("expense")[:500])
+
+    # Separate buckets so Due / Partially Paid supplier bills list on their own.
+    status_counts = {"All": base_qs.count()}
+    for value in ("Paid", "Due", "Partial"):
+        status_counts[value] = base_qs.filter(payment_status=value).count()
+
+    # Dealer (supplier) ledger — Paid / Due / Partial per supplier, ignoring
+    # the list filters so the panel always shows the full picture.
+    dealers: dict = {}
+    for bill in PurchaseBill.objects.all().only(
+        "supplier_name", "payment_status", "total_amount", "amount_paid"
+    ):
+        row = dealers.setdefault(
+            bill.supplier_name,
+            {"name": bill.supplier_name, "bills": 0, "total": Decimal("0"),
+             "paid": Decimal("0"), "outstanding": Decimal("0"),
+             "due_count": 0, "partial_count": 0, "paid_count": 0},
+        )
+        row["bills"] += 1
+        row["total"] += bill.total_amount
+        row["paid"] += bill.amount_paid or Decimal("0")
+        row["outstanding"] += bill.balance_due
+        if bill.payment_status == "Paid":
+            row["paid_count"] += 1
+        elif bill.payment_status == "Partial":
+            row["partial_count"] += 1
+        else:
+            row["due_count"] += 1
+    dealer_rows = sorted(
+        dealers.values(), key=lambda r: (-r["outstanding"], r["name"].lower())
+    )
+
     return render(
         request,
         "purchases.html",
@@ -1154,8 +1234,17 @@ def purchases(request):
             "bills": rows,
             "q": q,
             "mode": mode,
+            "status": status,
             "modes": PURCHASE_PAYMENT_MODE_CHOICES,
+            "status_counts": status_counts,
             "stock_in_total": sum((b.total_amount for b in rows), Decimal("0")),
+            "outstanding_total": sum(
+                (b.balance_due for b in base_qs if b.payment_status != "Paid"),
+                Decimal("0"),
+            ),
+            "dealer_rows": dealer_rows,
+            "dealer_total": sum((r["total"] for r in dealer_rows), Decimal("0")),
+            "dealer_outstanding": sum((r["outstanding"] for r in dealer_rows), Decimal("0")),
         },
     )
 
@@ -1178,6 +1267,7 @@ def _purchase_form_context(bill=None) -> dict:
         "page": "purchases",
         "bill": bill,
         "modes": PURCHASE_PAYMENT_MODE_CHOICES,
+        "payment_statuses": PAYMENT_STATUS_CHOICES,
         "today": timezone.localdate().isoformat(),
         "products": products,
         "products_json": products_json,
@@ -1197,6 +1287,8 @@ def purchase_new(request):
                     "supplier_gstin": request.POST.get("supplier_gstin"),
                     "bill_date": request.POST.get("bill_date"),
                     "payment_mode": request.POST.get("payment_mode"),
+                    "payment_status": request.POST.get("payment_status"),
+                    "amount_paid": request.POST.get("amount_paid"),
                     "notes": request.POST.get("notes"),
                     "items": _purchase_items_from_post(request),
                 },
@@ -1228,6 +1320,8 @@ def purchase_edit(request, pk):
                     "supplier_gstin": request.POST.get("supplier_gstin"),
                     "bill_date": request.POST.get("bill_date"),
                     "payment_mode": request.POST.get("payment_mode"),
+                    "payment_status": request.POST.get("payment_status"),
+                    "amount_paid": request.POST.get("amount_paid"),
                     "notes": request.POST.get("notes"),
                     "items": _purchase_items_from_post(request),
                 },
@@ -1251,6 +1345,49 @@ def purchase_delete(request, pk):
         request,
         f"Purchase {number} deleted — stock reversed and the ₹{amount:,.2f} expense removed.",
     )
+    return redirect("purchases")
+
+
+@require_POST
+def purchase_payment(request, pk):
+    """Record a payment to the supplier against a Due / Partially Paid bill.
+
+    Paying the full balance moves the bill to **Paid** (the settled amount is
+    stored in `amount_paid`, so partial payments stay auditable).
+    """
+    bill = get_object_or_404(PurchaseBill, pk=pk)
+    amount = _d(request.POST.get("amount"))
+
+    if bill.payment_status == "Paid":
+        messages.info(request, f"Purchase {bill.bill_no} is already fully paid.")
+        return redirect("purchases")
+    if amount <= 0:
+        messages.error(request, "Enter an amount greater than zero.")
+        return redirect("purchases")
+
+    balance = bill.balance_due
+    if amount > balance:
+        messages.error(
+            request,
+            f"Amount exceeds the balance due (₹{balance:,.2f}) on {bill.bill_no}.",
+        )
+        return redirect("purchases")
+
+    bill.amount_paid = (bill.amount_paid or Decimal("0")) + amount
+    if bill.amount_paid >= bill.total_amount:
+        bill.payment_status = "Paid"
+        bill.amount_paid = bill.total_amount
+        messages.success(
+            request,
+            f"{bill.bill_no} fully paid — ₹{amount:,.2f} sent to {bill.supplier_name}, moved to Paid.",
+        )
+    else:
+        bill.payment_status = "Partial"
+        messages.success(
+            request,
+            f"₹{amount:,.2f} paid on {bill.bill_no} — balance ₹{bill.balance_due:,.2f} still due.",
+        )
+    bill.save(update_fields=["amount_paid", "payment_status", "updated_at"])
     return redirect("purchases")
 
 
@@ -1304,24 +1441,70 @@ def quotation_new(request):
         messages.success(request, f"Quotation {quotation.quote_no} created — awaiting approval.")
         return redirect("quotations")
 
+    return render(request, "quotation_form.html", _quotation_form_context())
+
+
+def _quotation_form_context(quotation=None) -> dict:
+    """Shared context for the new-quotation and edit-quotation forms."""
     company = CompanyProfile.load()
-    return render(
-        request,
-        "quotation_form.html",
-        {
-            "page": "quotations",
-            "quotation": None,
-            "next_quote_no": peek_next_quotation_number(),
-            "today": timezone.localdate().isoformat(),
-            "default_valid": (timezone.localdate() + timedelta(days=15)).isoformat(),
-            "products": Product.objects.filter(is_active=True).order_by("name"),
-            "customers": Customer.objects.all().order_by("name"),
-            "company_state_code": company.state_code,
-            "company_state_name": company.state_name,
-            "terms_conditions": company.terms_conditions,
-            "default_payment_terms": company.default_payment_terms,
-        },
-    )
+    existing = []
+    if quotation:
+        existing = [
+            {
+                "product_id": i.product_id,
+                "description": i.product_name,
+                "hsn_sac": i.hsn_sac,
+                "gst_rate": i.gst_rate,
+                "qty": float(i.quantity),
+                "unit": i.unit,
+                "rate": float(i.unit_price),
+                "cost": float(i.unit_cost),
+            }
+            for i in quotation.items.all()
+        ]
+    return {
+        "page": "quotations",
+        "quotation": quotation,
+        "next_quote_no": peek_next_quotation_number(),
+        "existing_items_json": json.dumps(existing),
+        "today": timezone.localdate().isoformat(),
+        "default_valid": (timezone.localdate() + timedelta(days=15)).isoformat(),
+        "products": Product.objects.filter(is_active=True).order_by("name"),
+        "customers": Customer.objects.all().order_by("name"),
+        "company_state_code": company.state_code,
+        "company_state_name": company.state_name,
+        "terms_conditions": company.terms_conditions,
+        "default_payment_terms": company.default_payment_terms,
+    }
+
+
+@require_http_methods(["GET", "POST"])
+def quotation_edit(request, pk):
+    """Edit a quotation that has not been invoiced yet (quote no. stays)."""
+    quotation = get_object_or_404(Quotation.objects.prefetch_related("items"), pk=pk)
+    if quotation.status == "APPROVED" and quotation.converted_invoice_id:
+        messages.error(
+            request,
+            f"{quotation.quote_no} was already invoiced as "
+            f"{quotation.converted_invoice.invoice_number} — edit that invoice instead.",
+        )
+        return redirect("quotations")
+
+    if request.method == "POST":
+        try:
+            update_quotation(
+                quotation,
+                _json_body(request)
+                if request.content_type == "application/json"
+                else _quotation_payload(request),
+            )
+        except InvoiceError as exc:
+            messages.error(request, str(exc))
+            return redirect("quotation_edit", pk=pk)
+        messages.success(request, f"Quotation {quotation.quote_no} updated.")
+        return redirect("quotations")
+
+    return render(request, "quotation_form.html", _quotation_form_context(quotation))
 
 
 def _quotation_payload(request) -> dict:
@@ -1368,7 +1551,7 @@ def _quotation_payload(request) -> dict:
 
 @require_POST
 def quotation_approve(request, pk):
-    """Approve → creates the INF-DDMMYYNNNN invoice, deducts stock (idempotent)."""
+    """Approve → creates the INF-26/27-0001 invoice, deducts stock (idempotent)."""
     quotation = get_object_or_404(Quotation, pk=pk)
     try:
         invoice = approve_quotation(quotation)

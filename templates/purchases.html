@@ -32,9 +32,72 @@
     <span class="ml-auto text-sm text-brand-charcoal/70">
       {{ bills|length }} bill{{ bills|length|pluralize }} · Stock in
       <span class="font-bold text-brand-slate">&#8377;{{ stock_in_total|inr }}</span>
+      {% if outstanding_total %} · Outstanding <span class="font-bold text-brand-red">&#8377;{{ outstanding_total|inr }}</span>{% endif %}
     </span>
   </div>
 </form>
+
+{# ---- Separate bill lists: All / Paid / Due / Partially Paid ---- #}
+<div class="mb-4 flex flex-wrap items-center gap-2 text-sm font-bold">
+  <a href="{% querystring status='' %}"
+     class="rounded-full px-4 py-2 ring-1 transition {% if not status %}bg-brand-slate text-white ring-brand-slate{% else %}bg-white text-brand-charcoal/70 ring-brand-slate/25 hover:bg-brand-ice{% endif %}">
+    All bills <span class="opacity-70">{{ status_counts.All }}</span>
+  </a>
+  <a href="{% querystring status='Paid' %}"
+     class="rounded-full px-4 py-2 ring-1 transition {% if status == 'Paid' %}bg-emerald-600 text-white ring-emerald-600{% else %}bg-white text-brand-charcoal/70 ring-brand-slate/25 hover:bg-brand-ice{% endif %}">
+    Paid <span class="opacity-70">{{ status_counts.Paid }}</span>
+  </a>
+  <a href="{% querystring status='Due' %}"
+     class="rounded-full px-4 py-2 ring-1 transition {% if status == 'Due' %}bg-brand-red text-white ring-brand-red{% else %}bg-white text-brand-charcoal/70 ring-brand-slate/25 hover:bg-brand-ice{% endif %}">
+    Due <span class="opacity-70">{{ status_counts.Due }}</span>
+  </a>
+  <a href="{% querystring status='Partial' %}"
+     class="rounded-full px-4 py-2 ring-1 transition {% if status == 'Partial' %}bg-amber-500 text-white ring-amber-500{% else %}bg-white text-brand-charcoal/70 ring-brand-slate/25 hover:bg-brand-ice{% endif %}">
+    Partially Paid <span class="opacity-70">{{ status_counts.Partial }}</span>
+  </a>
+</div>
+
+{# ---- Dealer (supplier) payments ledger ---- #}
+<details {% if dealer_outstanding %}open{% endif %} class="mb-4 rounded-xl border border-brand-slate/15 bg-white shadow-sm">
+  <summary class="cursor-pointer select-none bg-brand-slate px-4 py-3 text-sm font-bold uppercase tracking-wide text-white">
+    Dealer / Supplier payments
+    <span class="ml-2 font-normal opacity-80">{{ dealer_rows|length }} supplier{{ dealer_rows|length|pluralize }} · Total &#8377;{{ dealer_total|inr }}{% if dealer_outstanding %} · Outstanding &#8377;{{ dealer_outstanding|inr }}{% endif %}</span>
+  </summary>
+  <div class="overflow-x-auto">
+    <table class="w-full text-sm">
+      <thead>
+        <tr class="border-b border-brand-slate/10 bg-brand-ice/60 text-left text-xs font-bold uppercase tracking-wide text-brand-charcoal/70">
+          <th class="px-4 py-2.5">Dealer / Supplier</th>
+          <th class="px-4 py-2.5 text-right">Bills</th>
+          <th class="px-4 py-2.5 text-right">Billed</th>
+          <th class="px-4 py-2.5 text-right">Paid</th>
+          <th class="px-4 py-2.5 text-right">Outstanding</th>
+          <th class="px-4 py-2.5">Status split</th>
+        </tr>
+      </thead>
+      <tbody class="divide-y divide-brand-slate/10">
+        {% for row in dealer_rows %}
+        <tr class="transition hover:bg-brand-ice">
+          <td class="px-4 py-2.5 font-semibold text-brand-slate">{{ row.name }}</td>
+          <td class="px-4 py-2.5 text-right">{{ row.bills }}</td>
+          <td class="px-4 py-2.5 text-right font-bold">&#8377;{{ row.total|inr }}</td>
+          <td class="px-4 py-2.5 text-right font-bold text-emerald-700">&#8377;{{ row.paid|inr }}</td>
+          <td class="px-4 py-2.5 text-right font-bold {% if row.outstanding %}text-brand-red{% else %}text-brand-charcoal/50{% endif %}">
+            &#8377;{{ row.outstanding|inr }}
+          </td>
+          <td class="px-4 py-2.5 text-xs">
+            <span class="mr-2 font-bold text-emerald-700">{{ row.paid_count }} paid</span>
+            <span class="mr-2 font-bold text-amber-600">{{ row.partial_count }} partial</span>
+            <span class="font-bold text-brand-red">{{ row.due_count }} due</span>
+          </td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="6" class="px-4 py-6 text-center text-brand-charcoal/60">No supplier bills yet.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</details>
 
 <div class="overflow-x-auto rounded-xl border border-brand-slate/15 bg-white shadow-sm">
   <table class="w-full text-sm">
@@ -45,6 +108,7 @@
         <th class="px-3 py-3">Supplier</th>
         <th class="px-3 py-3">Payment</th>
         <th class="px-3 py-3 text-right">Amount</th>
+        <th class="hidden px-3 py-3 text-right md:table-cell">Balance</th>
         <th class="px-3 py-3">Expense</th>
         <th class="px-3 py-3 text-right">Actions</th>
       </tr>
@@ -59,8 +123,25 @@
           {% if bill.supplier_phone %}<div class="text-xs text-brand-charcoal/60">{{ bill.supplier_phone }}</div>{% endif %}
           {% if bill.supplier_gstin %}<div class="text-[11px] text-brand-charcoal/50">GSTIN {{ bill.supplier_gstin }}</div>{% endif %}
         </td>
-        <td class="px-3 py-3"><span class="rounded-full bg-brand-ice px-2 py-0.5 text-xs font-bold text-brand-slate">{{ bill.get_payment_mode_display }}</span></td>
+        <td class="px-3 py-3">
+          <span class="rounded-full bg-brand-ice px-2 py-0.5 text-xs font-bold text-brand-slate">{{ bill.get_payment_mode_display }}</span>
+          <div class="mt-1">
+            <span class="rounded-full px-2 py-0.5 text-xs font-bold
+              {% if bill.payment_status == 'Paid' %}bg-emerald-100 text-emerald-700{% elif bill.payment_status == 'Partial' %}bg-amber-100 text-amber-700{% else %}bg-brand-red/10 text-brand-red{% endif %}">
+              {% if bill.payment_status == 'Partial' %}Partially Paid{% else %}{{ bill.payment_status }}{% endif %}
+            </span>
+          </div>
+        </td>
         <td class="px-3 py-3 text-right font-bold">&#8377;{{ bill.total_amount|inr }}</td>
+        <td class="hidden px-3 py-3 text-right md:table-cell">
+          {% if bill.balance_due %}
+            <span class="font-bold text-brand-red">&#8377;{{ bill.balance_due|inr }}</span>
+            <div class="text-[11px] text-brand-charcoal/60">paid &#8377;{{ bill.amount_paid|inr }}</div>
+          {% else %}
+            <span class="font-bold text-emerald-700">&#8377;{{ bill.amount_paid|inr }}</span>
+            <div class="text-[11px] text-brand-charcoal/60">settled</div>
+          {% endif %}
+        </td>
         <td class="px-3 py-3 text-xs">
           {% if bill.expense %}
             <span class="font-bold text-emerald-700">Posted</span>
@@ -73,6 +154,11 @@
           {% endif %}
         </td>
         <td class="px-3 py-3 text-right whitespace-nowrap">
+          {% if bill.payment_status != 'Paid' %}
+          <button type="button" data-pay-id="{{ bill.pk }}" data-pay-bill="{{ bill.bill_no }}"
+                  data-pay-balance="{{ bill.balance_due|inr }}"
+                  class="mr-3 text-xs font-bold text-emerald-700 hover:underline">Pay</button>
+          {% endif %}
           <a href="{% url 'purchase_edit' bill.pk %}" class="mr-3 text-xs font-bold text-brand-slate hover:text-brand-red">Edit</a>
           <form method="post" action="{% url 'purchase_delete' bill.pk %}" class="inline"
                 onsubmit="return confirm('Delete purchase {{ bill.bill_no }}? Stock will be reversed and the linked expense removed.');">
@@ -82,11 +168,66 @@
         </td>
       </tr>
       {% empty %}
-      <tr><td colspan="7" class="px-3 py-10 text-center text-brand-charcoal/60">
-        No purchase bills yet. <a href="{% url 'purchase_new' %}" class="font-bold text-brand-red hover:underline">Record a supplier bill</a> to stock in items.
+      <tr><td colspan="8" class="px-3 py-10 text-center text-brand-charcoal/60">
+        No purchase bills found. <a href="{% url 'purchase_new' %}" class="font-bold text-brand-red hover:underline">Record a supplier bill</a> to stock in items.
       </td></tr>
       {% endfor %}
     </tbody>
   </table>
 </div>
+
+{# ---- Record payment modal ---- #}
+<div id="payModal" class="fixed inset-0 z-50 hidden" aria-hidden="true">
+  <div class="absolute inset-0 bg-brand-charcoal/70 backdrop-blur-sm" data-pay-cancel></div>
+  <div class="absolute left-1/2 top-1/2 w-[min(92vw,26rem)] -translate-x-1/2 -translate-y-1/2 rounded-xl bg-white p-5 shadow-2xl">
+    <h2 class="text-base font-extrabold text-brand-slate">Record payment</h2>
+    <p class="mt-1 text-xs text-brand-charcoal/70">
+      Bill <span id="payBillNo" class="font-bold text-brand-slate"></span> ·
+      balance <span id="payBalance" class="font-bold text-brand-red"></span>
+    </p>
+    <form method="post" id="payForm">
+      {% csrf_token %}
+      <input type="number" name="amount" min="0.01" step="0.01" required placeholder="Amount paid"
+             class="mt-3 w-full rounded-lg border border-brand-slate/25 bg-brand-ice/40 px-3 py-2.5 text-sm outline-none focus:border-brand-red">
+      <div class="mt-3 flex justify-end gap-2">
+        <button type="button" data-pay-cancel class="rounded-lg bg-white px-4 py-2 text-sm font-bold text-brand-slate ring-1 ring-brand-slate/30 hover:bg-brand-ice">Cancel</button>
+        <button type="submit" class="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-bold text-white hover:bg-emerald-700">Record payment</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  "use strict";
+  const modal = document.getElementById("payModal");
+  const form = document.getElementById("payForm");
+  document.addEventListener("click", function (event) {
+    const opener = event.target.closest("[data-pay-id]");
+    if (opener) {
+      form.action = "{% url 'purchase_payment' 0 %}".replace("/0/", "/" + opener.dataset.payId + "/");
+      document.getElementById("payBillNo").textContent = opener.dataset.payBill;
+      document.getElementById("payBalance").textContent = opener.dataset.payBalance;
+      modal.classList.remove("hidden");
+      modal.setAttribute("aria-hidden", "false");
+      const box = form.querySelector('input[name="amount"]');
+      box.value = "";
+      box.focus();
+      return;
+    }
+    if (event.target.closest("[data-pay-cancel]")) {
+      modal.classList.add("hidden");
+      modal.setAttribute("aria-hidden", "true");
+    }
+  });
+  document.addEventListener("keydown", function (event) {
+    if (event.key === "Escape" && !modal.classList.contains("hidden")) {
+      modal.classList.add("hidden");
+      modal.setAttribute("aria-hidden", "true");
+    }
+  });
+})();
+</script>
 {% endblock %}

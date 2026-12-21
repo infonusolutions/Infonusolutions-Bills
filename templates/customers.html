@@ -25,6 +25,7 @@
             <th class="px-3 py-3">GSTIN / UIN</th>
             <th class="px-3 py-3">State</th>
             <th class="px-3 py-3 text-right">Total Spend</th>
+            <th class="px-3 py-3 text-right">Payments</th>
             <th class="px-3 py-3 text-right">Invoices</th>
             <th class="px-3 py-3 text-right">Actions</th>
           </tr>
@@ -40,6 +41,18 @@
             <td class="px-3 py-3 text-xs">{{ row.obj.gstin|default:"—" }}</td>
             <td class="px-3 py-3 text-xs">{{ row.obj.state_label|default:"—" }}</td>
             <td class="px-3 py-3 text-right font-bold">&#8377;{{ row.spend|inr }}</td>
+            <td class="px-3 py-3 text-right text-xs leading-5">
+              <div class="font-bold text-emerald-700">Paid &#8377;{{ row.paid|inr }}</div>
+              {% if row.due %}
+              <div class="font-bold text-brand-red">Due &#8377;{{ row.due|inr }} <span class="font-semibold text-brand-charcoal/60">({{ row.due_n }})</span></div>
+              {% endif %}
+              {% if row.partial %}
+              <div class="font-bold text-amber-600">Partial &#8377;{{ row.partial|inr }} <span class="font-semibold text-brand-charcoal/60">({{ row.partial_n }})</span></div>
+              {% endif %}
+              {% if not row.due and not row.partial %}
+              <div class="text-brand-charcoal/50">nothing outstanding</div>
+              {% endif %}
+            </td>
             <td class="px-3 py-3 text-right">{{ row.count }}</td>
             <td class="px-3 py-3 text-right whitespace-nowrap">
               <a href="{% url 'customer_edit' row.obj.pk %}" class="mr-3 text-xs font-bold text-brand-slate hover:text-brand-red">Edit</a>
@@ -51,7 +64,7 @@
             </td>
           </tr>
           {% empty %}
-          <tr><td colspan="7" class="px-3 py-10 text-center text-brand-charcoal/60">No customers yet — add one from the panel.</td></tr>
+          <tr><td colspan="8" class="px-3 py-10 text-center text-brand-charcoal/60">No customers yet — add one from the panel.</td></tr>
           {% endfor %}
         </tbody>
       </table>

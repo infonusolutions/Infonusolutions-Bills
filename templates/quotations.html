@@ -85,12 +85,17 @@
                   class="mr-3 text-xs font-bold text-brand-slate hover:text-brand-red">View PDF</button>
 
           {% if q.status == 'PENDING' %}
+          <a href="{% url 'quotation_edit' q.pk %}" class="mr-3 text-xs font-bold text-brand-slate hover:text-brand-red">Edit</a>
           <form method="post" action="{% url 'quotation_approve' q.pk %}" class="inline mr-3"
                 onsubmit="return confirm('Approve {{ q.quote_no }}? A GST invoice will be raised and stock deducted.');">
             {% csrf_token %}
             <button type="submit" class="text-xs font-bold text-emerald-700 hover:underline">Approve</button>
           </form>
           <button type="button" data-deny-id="{{ q.pk }}" class="mr-3 text-xs font-bold text-brand-red hover:underline">Deny</button>
+          {% endif %}
+
+          {% if q.status == 'DENIED' %}
+          <a href="{% url 'quotation_edit' q.pk %}" class="mr-3 text-xs font-bold text-brand-slate hover:text-brand-red">Edit</a>
           {% endif %}
 
           {% if q.status != 'APPROVED' %}

@@ -17,7 +17,8 @@
   function addProduct(card) {
     const id = Number(card.dataset.id);
     const key = "p" + id;
-    const existing = cart.find((i) => i.key === key);
+    // Also matches a line seeded from an existing quotation being edited.
+    const existing = cart.find((i) => i.key === key || (i.product_id && i.product_id === id));
     if (existing) {
       existing.qty = r2(existing.qty + 1);
     } else {
@@ -192,6 +193,32 @@
   }
 
   // ------------------------------------------------------------------ //
+  // Edit mode — seed the cart with the quotation's existing line items
+  // ------------------------------------------------------------------ //
+  function seedExistingItems() {
+    const seed = document.getElementById("existingItems");
+    if (!seed) return;
+    let rows = [];
+    try {
+      rows = JSON.parse(seed.textContent || "[]");
+    } catch (err) {
+      rows = [];
+    }
+    if (!Array.isArray(rows) || !rows.length) return;
+    cart = rows.map((row, index) => ({
+      key: "e" + index,
+      product_id: Number(row.product_id) || 0,
+      description: row.description || "",
+      hsn_sac: row.hsn_sac || "",
+      gst_rate: parseInt(row.gst_rate != null ? row.gst_rate : 18, 10) || 0,
+      qty: Number(row.qty) || 1,
+      unit: row.unit || "Nos",
+      rate: Number(row.rate) || 0,
+      cost: Number(row.cost) || 0,
+    }));
+  }
+
+  // ------------------------------------------------------------------ //
   // Party / metadata bindings
   // ------------------------------------------------------------------ //
   function bindStateInput(input, nameField, codeField) {
@@ -266,5 +293,6 @@
     );
   });
 
+  seedExistingItems();
   renderCart();
 })();

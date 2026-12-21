@@ -95,7 +95,7 @@
   <section class="space-y-4 rounded-xl border border-brand-slate/15 bg-white p-5 shadow-sm">
     <h2 class="border-b border-brand-slate/10 pb-2 text-sm font-bold uppercase tracking-wide text-brand-slate">Invoice Defaults</h2>
     <div class="rounded-lg bg-brand-ice/60 p-3 ring-1 ring-brand-slate/15">
-      <p class="text-xs font-bold text-brand-slate">Numbering: <span class="font-mono">INF-DDMMYYNNNN</span> · <span class="font-mono">QTN-DDMMYYNNNN</span></p>
+      <p class="text-xs font-bold text-brand-slate">Numbering: <span class="font-mono">INF-26/27-0001</span> · <span class="font-mono">QTN-26/27-0001</span> <span class="text-brand-charcoal/60">(financial year, serial restarts 1 April)</span></p>
       <p class="mt-1 text-xs text-brand-charcoal/70">
         Numbers are allocated atomically per year, e.g. <strong class="font-mono text-brand-slate">{{ next_invoice_number }}</strong>.
         The 4-digit serial runs 0001–9999 for each calendar year and restarts fresh from 0001 every 1 January — it can never be duplicated.
