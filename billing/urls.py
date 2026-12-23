@@ -23,6 +23,7 @@ urlpatterns = [
     path("invoices/<int:pk>/whatsapp/", views.invoice_whatsapp, name="invoice_whatsapp"),
     path("invoices/<int:pk>/send/", views.invoice_send, name="invoice_send"),
     path("invoices/<int:pk>/delete/", views.invoice_delete, name="invoice_delete"),
+    path("invoices/<int:pk>/edit/", views.invoice_edit, name="invoice_edit"),
     path("invoices/<int:pk>/payment/", views.invoice_payment, name="invoice_payment"),
     # Purchases (supplier stock-in → auto Expense)
     path("purchases/", views.purchases, name="purchases"),

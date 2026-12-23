@@ -1,0 +1,259 @@
+{% extends "base.html" %}
+{% load static billing_extras %}
+{% block title %}Edit {{ invoice.invoice_number }}{% endblock %}
+
+{% block content %}
+<div class="mb-4 flex flex-wrap items-end justify-between gap-3">
+  <div>
+    <h1 class="text-2xl font-extrabold tracking-tight text-brand-slate">Edit Invoice</h1>
+    <p class="text-sm text-brand-charcoal/70">
+      Bill no. <span class="font-bold text-brand-slate">{{ invoice.invoice_number }}</span> ·
+      the number stays the same — editing re-issues the GST invoice and re-syncs stock
+    </p>
+  </div>
+  <div class="flex gap-2">
+    <a href="{% url 'invoice_detail' invoice.pk %}" class="rounded-lg bg-white px-4 py-2 text-sm font-bold text-brand-slate ring-1 ring-brand-slate/30 hover:bg-brand-ice">← Back</a>
+    <a href="{% url 'invoices' %}" class="rounded-lg bg-white px-4 py-2 text-sm font-bold text-brand-slate ring-1 ring-brand-slate/30 hover:bg-brand-ice">All invoices</a>
+  </div>
+</div>
+
+<form method="post" id="invoiceForm" class="grid grid-cols-1 gap-5 lg:grid-cols-5"
+      data-company-state-code="{{ company_state_code }}" data-company-state-name="{{ company_state_name }}">
+  {% csrf_token %}
+
+  {# ============================ PRODUCT GRID ============================ #}
+  <section class="lg:col-span-3">
+    <div class="rounded-xl border border-brand-slate/15 bg-white p-4 shadow-sm">
+      <div class="relative">
+        <input id="itemSearch" type="search" placeholder="Search items by name, HSN or category…"
+               class="w-full rounded-lg border border-brand-slate/25 bg-brand-ice/40 px-4 py-2.5 pl-10 text-sm outline-none focus:border-brand-red focus:ring-2 focus:ring-brand-red/30">
+        <svg class="pointer-events-none absolute left-3 top-2.5 h-5 w-5 text-brand-charcoal/50" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" d="M21 21l-4.3-4.3M17 11a6 6 0 11-12 0 6 6 0 0112 0z"/></svg>
+      </div>
+
+      <div id="productGrid" class="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">
+        {% for p in products %}
+        <button type="button"
+                class="product-card group flex flex-col rounded-lg border border-brand-slate/15 bg-white p-3 text-left transition hover:-translate-y-0.5 hover:border-brand-red hover:shadow-md active:translate-y-0"
+                data-id="{{ p.id }}" data-name="{{ p.name }}" data-hsn="{{ p.hsn_sac }}"
+                data-gst="{{ p.gst_rate }}" data-unit="{{ p.unit }}" data-rate="{{ p.selling_price }}"
+                data-cost="{{ p.cost_price }}" data-category="{{ p.category }}">
+          <span class="flex items-start justify-between gap-1">
+            <span class="text-sm font-bold leading-tight text-brand-slate group-hover:text-brand-red">{{ p.name }}</span>
+            <span class="shrink-0 rounded bg-brand-ice px-1.5 py-0.5 text-[10px] font-bold text-brand-slate">{{ p.gst_rate }}%</span>
+          </span>
+          <span class="mt-1 truncate text-[11px] text-brand-charcoal/60">{{ p.category|default:p.hsn_sac|default:"Item" }}</span>
+          <span class="mt-2 flex items-end justify-between">
+            <span class="text-base font-extrabold text-brand-red">&#8377;{{ p.selling_price|inr }}</span>
+            <span class="text-[10px] text-brand-charcoal/50">{{ p.unit }}</span>
+          </span>
+        </button>
+        {% empty %}
+        <div class="col-span-full rounded-lg bg-brand-ice/60 p-6 text-center text-sm text-brand-charcoal/70">
+          No items yet. <a href="{% url 'items' %}" class="font-bold text-brand-red hover:underline">Add products/services</a> first.
+        </div>
+        {% endfor %}
+      </div>
+      <p id="noResults" class="hidden mt-4 rounded-lg bg-brand-ice/60 p-4 text-center text-sm text-brand-charcoal/70">No matching items.</p>
+    </div>
+  </section>
+
+  {# ============================ INVOICE PANEL ============================ #}
+  <aside class="lg:col-span-2">
+    <div class="space-y-4 lg:sticky lg:top-20">
+
+      {# ---- Dates ---- #}
+      <div class="rounded-xl border border-brand-slate/15 bg-white p-4 shadow-sm">
+        <div class="grid grid-cols-2 gap-2">
+          <label class="block text-xs font-bold text-brand-charcoal/70">Invoice Date *
+            <input type="date" name="invoice_date" required value="{{ today }}"
+                   class="mt-1 w-full rounded-lg border border-brand-slate/25 bg-brand-ice/40 px-3 py-2 text-sm outline-none focus:border-brand-red">
+          </label>
+          <label id="lblDueDate" class="block text-xs font-bold text-brand-charcoal/70">Due Date
+            <input type="date" name="due_date" id="dueDate" value="{{ due_date }}"
+                   class="mt-1 w-full rounded-lg border border-brand-slate/25 bg-brand-ice/40 px-3 py-2 text-sm outline-none focus:border-brand-red">
+          </label>
+        </div>
+      </div>
+
+      {# ---- Payment ---- #}
+      <div class="rounded-xl border border-brand-slate/15 bg-white p-4 shadow-sm">
+        <h2 class="mb-3 text-sm font-bold uppercase tracking-wide text-brand-slate">Payment</h2>
+        <div class="grid grid-cols-2 gap-2">
+          <label class="block text-xs font-bold text-brand-charcoal/70">Mode
+            <select name="payment_mode" id="payMode"
+                    class="mt-1 w-full rounded-lg border border-brand-slate/25 bg-brand-ice/40 px-3 py-2 text-sm outline-none focus:border-brand-red">
+              {% for value, label in payment_modes %}
+              <option value="{{ value }}" {% if invoice.payment_mode == value %}selected{% endif %}>{{ label }}</option>
+              {% endfor %}
+            </select>
+          </label>
+          <label class="block text-xs font-bold text-brand-charcoal/70">Status
+            <select name="payment_status" id="payStatus"
+                    class="mt-1 w-full rounded-lg border border-brand-slate/25 bg-brand-ice/40 px-3 py-2 text-sm outline-none focus:border-brand-red">
+              {% for value, label in payment_statuses %}
+              <option value="{{ value }}" {% if invoice.payment_status == value %}selected{% endif %}>{{ label }}</option>
+              {% endfor %}
+            </select>
+          </label>
+        </div>
+        <label id="lblAmountPaid" class="mt-2 block text-xs font-bold text-brand-charcoal/70">Amount Paid (₹)
+          <input type="number" name="amount_paid" id="amountPaid" min="0" step="0.01" value="{{ amount_paid }}"
+                 class="mt-1 w-full rounded-lg border border-brand-slate/25 bg-brand-ice/40 px-3 py-2 text-sm outline-none focus:border-brand-red">
+        </label>
+        <p id="payHint" class="mt-2 text-[11px] leading-snug text-brand-charcoal/70"></p>
+      </div>
+
+      {# ---- Cart ---- #}
+      <div class="rounded-xl border border-brand-slate/15 bg-white shadow-sm">
+        <div class="flex items-center justify-between bg-brand-slate px-4 py-3">
+          <h2 class="text-sm font-bold uppercase tracking-wide text-white">Invoice Items</h2>
+          <span id="cartCount" class="rounded-full bg-white/15 px-2 py-0.5 text-xs font-bold text-white">0 items</span>
+        </div>
+        <div id="cartList" class="max-h-72 divide-y divide-brand-slate/10 overflow-y-auto">
+          <div id="cartEmpty" class="p-4 text-center text-sm text-brand-charcoal/60">Tap an item to add it here.</div>
+        </div>
+      </div>
+
+      {# ---- Consignee / Buyer ---- #}
+      <div class="rounded-xl border border-brand-slate/15 bg-white p-4 shadow-sm">
+        <h2 class="mb-3 text-sm font-bold uppercase tracking-wide text-brand-slate">Consignee / Buyer</h2>
+
+        <label class="mb-2 block text-xs font-bold text-brand-charcoal/70">Select customer
+          <select name="customer_id" id="customerSelect" class="mt-1 w-full rounded-lg border border-brand-slate/25 bg-brand-ice/40 px-3 py-2 text-sm outline-none focus:border-brand-red">
+            <option value="">— Walk-in customer —</option>
+            {% for c in customers %}
+            <option value="{{ c.pk }}" data-name="{{ c.name }}" data-address="{{ c.address }}"
+                    data-gstin="{{ c.gstin }}" data-state-name="{{ c.state_name }}" data-state-code="{{ c.state_code }}"
+                    {% if invoice.customer_id == c.pk %}selected{% endif %}>
+              {{ c.name }}{% if c.phone %} · {{ c.phone }}{% endif %}
+            </option>
+            {% endfor %}
+          </select>
+        </label>
+
+        <label class="mb-2 block text-xs font-bold text-brand-charcoal/70">Customer / Consignee Name *
+          <input name="consignee_name" id="cName" required placeholder="e.g. Acme Traders" value="{{ invoice.consignee_name }}"
+                 class="mt-1 w-full rounded-lg border border-brand-slate/25 bg-brand-ice/40 px-3 py-2 text-sm outline-none focus:border-brand-red">
+        </label>
+        <label class="mb-2 block text-xs font-bold text-brand-charcoal/70">Address
+          <textarea name="consignee_address" rows="2" placeholder="Billing / shipping address"
+                    class="mt-1 w-full rounded-lg border border-brand-slate/25 bg-brand-ice/40 px-3 py-2 text-sm outline-none focus:border-brand-red">{{ invoice.consignee_address }}</textarea>
+        </label>
+        <label class="mb-2 block text-xs font-bold text-brand-charcoal/70">GSTIN / UIN
+          <input name="consignee_gstin" placeholder="27ABCDE1234F1Z5" value="{{ invoice.consignee_gstin }}"
+                 class="mt-1 w-full rounded-lg border border-brand-slate/25 bg-brand-ice/40 px-3 py-2 text-sm uppercase outline-none focus:border-brand-red">
+        </label>
+        <label class="block text-xs font-bold text-brand-charcoal/70">State Name &amp; Code
+          <input id="cState" list="stateList" type="text" placeholder="e.g. Maharashtra (27)" value="{{ invoice.consignee_state_label }}"
+                 class="mt-1 w-full rounded-lg border border-brand-slate/25 bg-brand-ice/40 px-3 py-2 text-sm outline-none focus:border-brand-red">
+          <datalist id="stateList"></datalist>
+        </label>
+        <input type="hidden" name="consignee_state_name" id="cStateName" value="{{ invoice.consignee_state_name }}">
+        <input type="hidden" name="consignee_state_code" id="cStateCode" value="{{ invoice.consignee_state_code }}">
+
+        <label class="mt-3 flex cursor-pointer items-center gap-2 text-xs font-bold text-brand-charcoal/70">
+          <input id="buyerToggle" name="has_buyer" type="checkbox" class="h-4 w-4 rounded border-brand-slate/40 text-brand-red focus:ring-brand-red" {% if invoice.has_buyer %}checked{% endif %}>
+          Buyer is different from consignee
+        </label>
+
+        <div id="buyerBlock" class="{% if not invoice.has_buyer %}hidden{% endif %} mt-2 space-y-2 rounded-lg bg-brand-ice/60 p-3">
+          <div class="text-[11px] font-bold uppercase tracking-wide text-brand-slate">Buyer (if other than consignee)</div>
+          <input name="buyer_name" placeholder="Buyer name" value="{{ invoice.buyer_name }}" class="w-full rounded-lg border border-brand-slate/25 px-3 py-2 text-sm outline-none focus:border-brand-red">
+          <textarea name="buyer_address" rows="2" placeholder="Buyer address" class="w-full rounded-lg border border-brand-slate/25 px-3 py-2 text-sm outline-none focus:border-brand-red">{{ invoice.buyer_address }}</textarea>
+          <div class="grid grid-cols-2 gap-2">
+            <input name="buyer_gstin" placeholder="GSTIN / UIN" value="{{ invoice.buyer_gstin }}" class="w-full rounded-lg border border-brand-slate/25 px-3 py-2 text-sm uppercase outline-none focus:border-brand-red">
+            <input id="bState" list="stateList" type="text" placeholder="State (Code)" value="{{ invoice.buyer_state_label }}" class="w-full rounded-lg border border-brand-slate/25 px-3 py-2 text-sm outline-none focus:border-brand-red">
+          </div>
+          <input type="hidden" name="buyer_state_name" id="bStateName" value="{{ invoice.buyer_state_name }}">
+          <input type="hidden" name="buyer_state_code" id="bStateCode" value="{{ invoice.buyer_state_code }}">
+        </div>
+      </div>
+
+      {# ---- Invoice metadata ---- #}
+      <details class="rounded-xl border border-brand-slate/15 bg-white shadow-sm">
+        <summary class="cursor-pointer select-none px-4 py-3 text-sm font-bold uppercase tracking-wide text-brand-slate">Invoice Details</summary>
+        <div class="space-y-2 border-t border-brand-slate/10 p-4">
+          <div class="grid grid-cols-2 gap-2">
+            <label class="block text-xs font-bold text-brand-charcoal/70">Delivery Note
+              <input name="delivery_note" value="{{ invoice.delivery_note }}" class="mt-1 w-full rounded-lg border border-brand-slate/25 px-3 py-2 text-sm outline-none focus:border-brand-red">
+            </label>
+            <label class="block text-xs font-bold text-brand-charcoal/70">Mode / Terms of Payment
+              <input name="payment_terms" value="{{ invoice.payment_terms|default:default_payment_terms }}" class="mt-1 w-full rounded-lg border border-brand-slate/25 px-3 py-2 text-sm outline-none focus:border-brand-red">
+            </label>
+            <label class="block text-xs font-bold text-brand-charcoal/70">Supplier's Ref.
+              <input name="supplier_ref" value="{{ invoice.supplier_ref }}" class="mt-1 w-full rounded-lg border border-brand-slate/25 px-3 py-2 text-sm outline-none focus:border-brand-red">
+            </label>
+            <label class="block text-xs font-bold text-brand-charcoal/70">Other Reference(s)
+              <input name="other_references" value="{{ invoice.other_references }}" class="mt-1 w-full rounded-lg border border-brand-slate/25 px-3 py-2 text-sm outline-none focus:border-brand-red">
+            </label>
+            <label class="block text-xs font-bold text-brand-charcoal/70">Buyer's Order No.
+              <input name="buyer_order_no" value="{{ invoice.buyer_order_no }}" class="mt-1 w-full rounded-lg border border-brand-slate/25 px-3 py-2 text-sm outline-none focus:border-brand-red">
+            </label>
+            <label class="block text-xs font-bold text-brand-charcoal/70">Order Date
+              <input type="date" name="order_date" value="{{ invoice.order_date|date:'Y-m-d'|default:'' }}" class="mt-1 w-full rounded-lg border border-brand-slate/25 px-3 py-2 text-sm outline-none focus:border-brand-red">
+            </label>
+          </div>
+        </div>
+      </details>
+
+      <details class="rounded-xl border border-brand-slate/15 bg-white shadow-sm">
+        <summary class="cursor-pointer select-none px-4 py-3 text-sm font-bold uppercase tracking-wide text-brand-slate">Dispatch / Delivery, Terms &amp; Note</summary>
+        <div class="space-y-2 border-t border-brand-slate/10 p-4">
+          <div class="grid grid-cols-2 gap-2">
+            <label class="block text-xs font-bold text-brand-charcoal/70">Despatch Document Number
+              <input name="despatch_doc_number" value="{{ invoice.despatch_doc_number }}" class="mt-1 w-full rounded-lg border border-brand-slate/25 px-3 py-2 text-sm outline-none focus:border-brand-red">
+            </label>
+            <label class="block text-xs font-bold text-brand-charcoal/70">Delivery Note Date
+              <input type="date" name="delivery_note_date" value="{{ invoice.delivery_note_date|date:'Y-m-d'|default:'' }}" class="mt-1 w-full rounded-lg border border-brand-slate/25 px-3 py-2 text-sm outline-none focus:border-brand-red">
+            </label>
+            <label class="block text-xs font-bold text-brand-charcoal/70">Despatched Through
+              <input name="despatched_through" value="{{ invoice.despatched_through }}" class="mt-1 w-full rounded-lg border border-brand-slate/25 px-3 py-2 text-sm outline-none focus:border-brand-red">
+            </label>
+            <label class="block text-xs font-bold text-brand-charcoal/70">Destination
+              <input name="destination" value="{{ invoice.destination }}" class="mt-1 w-full rounded-lg border border-brand-slate/25 px-3 py-2 text-sm outline-none focus:border-brand-red">
+            </label>
+          </div>
+          <label class="block text-xs font-bold text-brand-charcoal/70">Terms &amp; Conditions
+            <textarea name="terms_conditions" rows="2" class="mt-1 w-full rounded-lg border border-brand-slate/25 px-3 py-2 text-sm outline-none focus:border-brand-red">{{ invoice.terms_conditions|default:terms_conditions }}</textarea>
+          </label>
+          <label class="block text-xs font-bold text-brand-charcoal/70">Note
+            <textarea name="notes" rows="2" class="mt-1 w-full rounded-lg border border-brand-slate/25 px-3 py-2 text-sm outline-none focus:border-brand-red">{{ invoice.notes }}</textarea>
+          </label>
+        </div>
+      </details>
+
+      {# ---- Totals ---- #}
+      <div class="rounded-xl border border-brand-slate/15 bg-white p-4 shadow-sm">
+        <dl class="space-y-1.5 text-sm">
+          <div class="flex justify-between"><dt class="text-brand-charcoal/70">Taxable Amount / Subtotal</dt><dd id="tSubtotal" class="font-semibold">0.00</dd></div>
+          <div id="rowCgst" class="flex justify-between"><dt class="text-brand-charcoal/70">Output CGST <span id="tCgstRate"></span></dt><dd id="tCgst" class="font-semibold">0.00</dd></div>
+          <div id="rowSgst" class="flex justify-between"><dt class="text-brand-charcoal/70">Output SGST <span id="tSgstRate"></span></dt><dd id="tSgst" class="font-semibold">0.00</dd></div>
+          <div id="rowIgst" class="hidden flex justify-between"><dt class="text-brand-charcoal/70">Output IGST <span id="tIgstRate"></span> (if applicable)</dt><dd id="tIgst" class="font-semibold">0.00</dd></div>
+          <div class="flex justify-between"><dt class="text-brand-charcoal/70">Round Off (+/-)</dt><dd id="tRound" class="font-semibold">0.00</dd></div>
+          <div class="mt-2 flex items-center justify-between border-t-2 border-brand-slate pt-2">
+            <dt class="text-sm font-extrabold uppercase text-brand-slate">Grand Total</dt>
+            <dd id="tGrand" class="text-xl font-extrabold text-brand-red">&#8377; 0.00</dd>
+          </div>
+          <div class="flex justify-between text-sm"><dt class="text-brand-charcoal/70">Amount Paid</dt><dd id="tPaid" class="font-semibold">0.00</dd></div>
+          <div class="flex justify-between text-sm"><dt class="text-brand-charcoal/70">Balance Due</dt><dd id="tDue" class="font-extrabold text-brand-red">0.00</dd></div>
+        </dl>
+        <p id="tWords" class="mt-2 text-[11px] italic leading-snug text-brand-charcoal/70">Amount Chargeable (in words): —</p>
+      </div>
+
+      <button type="submit"
+              class="w-full rounded-xl bg-brand-red px-5 py-4 text-base font-extrabold uppercase tracking-wide text-white shadow-lg transition hover:bg-brand-red-dark active:scale-[0.99] disabled:opacity-60">
+        Save Changes
+      </button>
+      <p id="invoiceError" class="hidden rounded-lg bg-red-50 px-3 py-2 text-sm font-semibold text-brand-red"></p>
+    </div>
+  </aside>
+
+  <input type="hidden" name="items" id="itemsJson" value="[]">
+  {# Existing line items — loaded into the cart by invoice_form.js #}
+  <script type="application/json" id="existingItems">{{ existing_items_json|safe }}</script>
+</form>
+{% endblock %}
+
+{% block scripts %}
+<script src="{% static 'js/invoice_form.js' %}"></script>
+{% endblock %}

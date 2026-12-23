@@ -114,6 +114,7 @@
         </td>
         <td class="px-3 py-3 text-right whitespace-nowrap">
           <a href="{% url 'invoice_detail' inv.pk %}" class="mr-3 text-xs font-bold text-brand-slate hover:text-brand-red">View</a>
+          <a href="{% url 'invoice_edit' inv.pk %}" class="mr-3 text-xs font-bold text-brand-slate hover:text-brand-red">Edit</a>
           <button type="button"
                   data-pdf-url="{% url 'invoice_pdf' inv.pk %}"
                   data-pdf-title="{{ inv.invoice_number }}"

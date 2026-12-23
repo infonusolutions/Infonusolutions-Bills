@@ -41,6 +41,7 @@ from .models import (
     InvoiceItem,
     Product,
     PurchaseBill,
+    PAYMENT_MODE_CHOICES,
     PAYMENT_STATUS_CHOICES,
     PURCHASE_PAYMENT_MODE_CHOICES,
     Quotation,
@@ -59,6 +60,7 @@ from .service import (
     peek_next_invoice_number,
     peek_next_quotation_number,
     quote_totals,
+    update_invoice,
     update_purchase,
     update_quotation,
     whatsapp_link,
@@ -342,18 +344,12 @@ def _pdf_response(request, output, number: str) -> FileResponse:
     # The document number can carry a financial-year slash (`INF-26/27-0001`) which
     # is illegal in file names — keep the header identical to the file on disk.
     safe = "".join(ch for ch in str(number) if ch.isalnum() or ch in "-_")
-    response = FileResponse(
+    return FileResponse(
         open(output, "rb"),
         as_attachment=as_attachment,
         filename=f"{safe}.pdf",
         content_type="application/pdf",
     )
-    # The PDF is re-rendered from the template on every request, so the browser
-    # must never reuse a previous copy — without these headers pdf.js happily
-    # serves a stale document after a layout change.
-    response["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
-    response["Pragma"] = "no-cache"
-    return response
 
 
 def invoice_pdf(request, pk):
@@ -443,6 +439,71 @@ def invoice_delete(request, pk):
     invoice.delete()
     messages.success(request, f"Invoice {number} deleted.")
     return redirect("invoices")
+
+
+@require_http_methods(["GET", "POST"])
+def invoice_edit(request, pk):
+    """Re-issue an invoice: change the lines, parties, dates or payment state.
+
+    The number is fixed (it may already be printed/shared); stock is returned
+    for the old lines and re-taken for the new ones inside `update_invoice`.
+    """
+    invoice = get_object_or_404(Invoice.objects.select_related("customer"), pk=pk)
+
+    if request.method == "POST":
+        try:
+            payload = _invoice_edit_payload(request)
+            payload["items"] = _purchase_items_from_post(request)
+            update_invoice(invoice, payload)
+        except InvoiceError as exc:
+            messages.error(request, str(exc))
+            return redirect("invoice_edit", pk=pk)
+        except Exception as exc:  # pragma: no cover - unexpected
+            messages.error(request, f"Could not save the invoice: {exc}")
+            return redirect("invoice_edit", pk=pk)
+        messages.success(request, f"{invoice.invoice_number} updated.")
+        return redirect("invoice_detail", pk=pk)
+
+    items = list(
+        invoice.items.select_related("product")
+        .order_by("id")
+        .values(
+            "product_id",
+            "description",
+            "hsn_sac",
+            "gst_rate",
+            "qty",
+            "unit",
+            "unit_price",
+            "unit_cost",
+        )
+    )
+    for row in items:
+        row["qty"] = float(row["qty"] or 0)
+        row["gst_rate"] = float(row["gst_rate"] or 0)
+        row["rate"] = float(row["unit_price"] or 0)
+        row["cost"] = float(row["unit_cost"] or 0)
+
+    company = CompanyProfile.load()
+    return render(
+        request,
+        "invoice_form.html",
+        {
+            "invoice": invoice,
+            "existing_items_json": json.dumps(items, cls=DecimalEncoder),
+            "products": Product.objects.order_by("name"),
+            "customers": Customer.objects.order_by("name"),
+            "today": invoice.invoice_date.isoformat(),
+            "due_date": invoice.due_date.isoformat() if invoice.due_date else "",
+            "amount_paid": f"{invoice.amount_paid or Decimal('0'):.2f}",
+            "payment_modes": PAYMENT_MODE_CHOICES,
+            "payment_statuses": PAYMENT_STATUS_CHOICES,
+            "company_state_code": company.state_code,
+            "company_state_name": company.state_name,
+            "default_payment_terms": company.default_payment_terms,
+            "terms_conditions": company.terms_conditions,
+        },
+    )
 
 
 @require_POST
@@ -1553,6 +1614,49 @@ def _quotation_payload(request) -> dict:
         "items": _purchase_items_from_post(request),
     }
     return payload
+
+
+def _invoice_edit_payload(request) -> dict:
+    """Builds the `update_invoice` payload from the edit form (JSON items)."""
+    return {
+        "invoice_date": request.POST.get("invoice_date"),
+        "due_date": request.POST.get("due_date"),
+        "customer_id": request.POST.get("customer_id") or None,
+        "payment_mode": request.POST.get("payment_mode"),
+        "payment_status": request.POST.get("payment_status"),
+        "amount_paid": request.POST.get("amount_paid"),
+        "consignee": {
+            "name": request.POST.get("consignee_name"),
+            "address": request.POST.get("consignee_address"),
+            "gstin": request.POST.get("consignee_gstin"),
+            "state_name": request.POST.get("consignee_state_name"),
+            "state_code": request.POST.get("consignee_state_code"),
+        },
+        "has_buyer": request.POST.get("has_buyer") == "on",
+        "buyer": {
+            "name": request.POST.get("buyer_name"),
+            "address": request.POST.get("buyer_address"),
+            "gstin": request.POST.get("buyer_gstin"),
+            "state_name": request.POST.get("buyer_state_name"),
+            "state_code": request.POST.get("buyer_state_code"),
+        },
+        "meta": {
+            "delivery_note": request.POST.get("delivery_note"),
+            "payment_terms": request.POST.get("payment_terms"),
+            "supplier_ref": request.POST.get("supplier_ref"),
+            "other_references": request.POST.get("other_references"),
+            "buyer_order_no": request.POST.get("buyer_order_no"),
+            "order_date": request.POST.get("order_date"),
+        },
+        "dispatch": {
+            "despatch_doc_number": request.POST.get("despatch_doc_number"),
+            "delivery_note_date": request.POST.get("delivery_note_date"),
+            "despatched_through": request.POST.get("despatched_through"),
+            "destination": request.POST.get("destination"),
+            "terms_conditions": request.POST.get("terms_conditions"),
+            "notes": request.POST.get("notes"),
+        },
+    }
 
 
 @require_POST

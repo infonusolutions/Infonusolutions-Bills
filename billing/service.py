@@ -216,6 +216,35 @@ def whatsapp_link(phone: str, message: str) -> str:
     return f"https://wa.me/{digits}?text={quote(message)}"
 
 
+def _invoice_payment_state(payload: dict, total: Decimal) -> tuple:
+    """(payment_status, due_date, amount_paid) — shared by create and edit.
+
+    **Paid** always carries the whole grand total, **Due** always carries
+    nothing and **Partial** must sit strictly between the two, so a bill can
+    never claim to be settled for more than it is worth. `Due` / `Partial`
+    need a due date to show on the list and the PDF.
+    """
+    status = str(payload.get("payment_status") or "Paid")
+    if status not in ("Paid", "Due", "Partial"):
+        status = "Paid"
+    due_date = _parse_date(payload.get("due_date"))
+    amount_paid = as_decimal(payload.get("amount_paid"))
+    if status in ("Due", "Partial") and not due_date:
+        raise InvoiceError("A due date is required for Due and Partially Paid bills.")
+    if status == "Due":
+        amount_paid = Decimal("0.00")
+    elif status == "Partial":
+        if amount_paid <= 0:
+            raise InvoiceError("Enter the amount paid for a partially paid bill.")
+        if amount_paid >= total:
+            raise InvoiceError(
+                "Amount paid must be less than the grand total — use Paid for full payment."
+            )
+    else:  # Paid
+        amount_paid = total
+    return status, due_date, money(amount_paid)
+
+
 def create_invoice(payload: dict) -> Invoice:
     """
     Creates an Invoice + InvoiceItem rows from the POS JSON payload.
@@ -264,24 +293,7 @@ def create_invoice(payload: dict) -> Invoice:
     invoice_date = _parse_date(payload.get("invoice_date")) or timezone.localdate()
 
     # Payment status rules: Due/Partial need a due date; Partial needs an amount paid.
-    status = str(payload.get("payment_status") or "Paid")
-    if status not in ("Paid", "Due", "Partial"):
-        status = "Paid"
-    due_date = _parse_date(payload.get("due_date"))
-    amount_paid = as_decimal(payload.get("amount_paid"))
-    if status in ("Due", "Partial") and not due_date:
-        raise InvoiceError("A due date is required for Due and Partially Paid bills.")
-    if status == "Due":
-        amount_paid = Decimal("0.00")
-    elif status == "Partial":
-        if amount_paid <= 0:
-            raise InvoiceError("Enter the amount paid for a partially paid bill.")
-        if amount_paid >= totals["total_amount"]:
-            raise InvoiceError(
-                "Amount paid must be less than the grand total — use Paid for full payment."
-            )
-    else:  # Paid
-        amount_paid = totals["total_amount"]
+    status, due_date, amount_paid = _invoice_payment_state(payload, totals["total_amount"])
 
     invoice = Invoice(
         customer=customer,
@@ -312,7 +324,7 @@ def create_invoice(payload: dict) -> Invoice:
         terms_conditions=str(dispatch.get("terms_conditions") or company.terms_conditions or ""),
         notes=str(dispatch.get("notes") or ""),
         payment_mode=str(payload.get("payment_mode") or "Cash"),
-        payment_status=str(payload.get("payment_status") or "Paid"),
+        payment_status=status,
         same_state=same_state,
         subtotal=totals["subtotal"],
         cgst_amount=totals["cgst_amount"],
@@ -350,6 +362,128 @@ def create_invoice(payload: dict) -> Invoice:
 
         # Keep the product stock in sync (only when the product tracks stock)
         _deduct_stock(lines)
+
+    invoice.refresh_from_db()
+    return invoice
+
+
+def update_invoice(invoice: Invoice, payload: dict) -> Invoice:
+    """Re-issue an existing bill: new lines, new totals, new payment state.
+
+    The document number never changes (it may already be printed or shared),
+    stock is handed back for the old lines before the new ones are taken, and
+    `amount_paid` is re-reconciled against the new grand total so a bill can
+    never stay **Paid** for less than it is now worth, nor claim more than it.
+    """
+    if not isinstance(payload, dict):
+        raise InvoiceError("Invalid payload.")
+
+    consignee = _state_block(payload, "consignee")
+    if not consignee["name"]:
+        raise InvoiceError("Consignee / customer name is required.")
+
+    raw_items = payload.get("items") or []
+    if not raw_items:
+        raise InvoiceError("Add at least one item to the bill.")
+
+    company = CompanyProfile.load()
+
+    has_buyer = bool(payload.get("has_buyer"))
+    buyer = _state_block(payload, "buyer") if has_buyer else {
+        "name": "", "address": "", "gstin": "", "state_name": "", "state_code": ""
+    }
+
+    supply_state_code = (buyer["state_code"] if has_buyer and buyer["state_code"] else consignee["state_code"])
+    supply_state_name = (buyer["state_name"] if has_buyer and buyer["state_name"] else consignee["state_name"])
+    same_state = _same_state_flag(company, supply_state_name, supply_state_code)
+
+    lines = _normalise_lines(raw_items)
+    totals = compute_totals(
+        [{"hsn_sac": l["hsn_sac"], "gst_rate": l["gst_rate"], "amount": l["amount"]} for l in lines],
+        same_state,
+    )
+
+    meta = payload.get("meta") or {}
+    dispatch = payload.get("dispatch") or {}
+
+    customer = None
+    if payload.get("customer_id"):
+        customer = Customer.objects.filter(pk=payload.get("customer_id")).first()
+
+    invoice_date = _parse_date(payload.get("invoice_date")) or invoice.invoice_date
+    status, due_date, amount_paid = _invoice_payment_state(payload, totals["total_amount"])
+
+    old_items = list(invoice.items.select_related("product"))
+    old_pairs = [(i.product, i.qty) for i in old_items if i.product_id]
+
+    with transaction.atomic():
+        locked = Invoice.objects.select_for_update().get(pk=invoice.pk)
+
+        # Hand back the stock the previous version of this bill took
+        _shift_stock(old_pairs, +1)
+
+        locked.customer = customer
+        locked.invoice_date = invoice_date
+        locked.due_date = due_date
+        locked.amount_paid = amount_paid
+        locked.payment_status = status
+        locked.payment_mode = str(payload.get("payment_mode") or locked.payment_mode or "Cash")
+        locked.consignee_name = consignee["name"]
+        locked.consignee_address = consignee["address"]
+        locked.consignee_gstin = consignee["gstin"]
+        locked.consignee_state_name = consignee["state_name"]
+        locked.consignee_state_code = consignee["state_code"]
+        locked.has_buyer = has_buyer
+        locked.buyer_name = buyer["name"]
+        locked.buyer_address = buyer["address"]
+        locked.buyer_gstin = buyer["gstin"]
+        locked.buyer_state_name = buyer["state_name"]
+        locked.buyer_state_code = buyer["state_code"]
+        locked.delivery_note = str(meta.get("delivery_note") or "")
+        locked.payment_terms = str(meta.get("payment_terms") or company.default_payment_terms or "")
+        locked.supplier_ref = str(meta.get("supplier_ref") or "")
+        locked.other_references = str(meta.get("other_references") or "")
+        locked.buyer_order_no = str(meta.get("buyer_order_no") or "")
+        locked.order_date = _parse_date(meta.get("order_date"))
+        locked.despatch_doc_number = str(dispatch.get("despatch_doc_number") or "")
+        locked.delivery_note_date = _parse_date(dispatch.get("delivery_note_date"))
+        locked.despatched_through = str(dispatch.get("despatched_through") or "")
+        locked.destination = str(dispatch.get("destination") or "")
+        locked.terms_conditions = str(dispatch.get("terms_conditions") or company.terms_conditions or "")
+        locked.notes = str(dispatch.get("notes") or "")
+        locked.same_state = same_state
+        locked.subtotal = totals["subtotal"]
+        locked.cgst_amount = totals["cgst_amount"]
+        locked.sgst_amount = totals["sgst_amount"]
+        locked.igst_amount = totals["igst_amount"]
+        locked.tax_amount = totals["tax_amount"]
+        locked.round_off = totals["round_off"]
+        locked.total_amount = totals["total_amount"]
+        locked.amount_in_words = amount_in_words(totals["total_amount"])
+        locked.tax_in_words = tax_in_words(totals["tax_amount"])
+        locked.save()
+
+        locked.items.all().delete()
+        InvoiceItem.objects.bulk_create(
+            [
+                InvoiceItem(
+                    invoice=locked,
+                    product=line["product"],
+                    description=line["description"],
+                    hsn_sac=line["hsn_sac"],
+                    gst_rate=line["gst_rate"],
+                    qty=line["qty"],
+                    unit=line["unit"],
+                    unit_price=line["rate"],
+                    unit_cost=line["cost"],
+                    amount=line["amount"],
+                )
+                for line in lines
+            ]
+        )
+
+        # Take the stock for the edited bill (same never-below-zero rule)
+        _shift_stock([(l["product"], l["qty"]) for l in lines], -1)
 
     invoice.refresh_from_db()
     return invoice

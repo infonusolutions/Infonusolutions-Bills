@@ -21,6 +21,8 @@
   <div class="flex flex-wrap gap-2">
     <a href="{% url 'invoice_pdf' invoice.pk %}?download=1"
        class="rounded-lg bg-brand-slate px-4 py-2.5 text-sm font-bold text-white hover:bg-brand-slate-dark">Download PDF</a>
+    <a href="{% url 'invoice_edit' invoice.pk %}"
+       class="rounded-lg bg-white px-4 py-2.5 text-sm font-bold text-brand-slate ring-1 ring-brand-slate/30 hover:bg-brand-ice">Edit</a>
     <a href="{% url 'invoice_pdf' invoice.pk %}" target="_blank"
        class="rounded-lg bg-white px-4 py-2.5 text-sm font-bold text-brand-slate ring-1 ring-brand-slate/30 hover:bg-brand-ice">Open PDF</a>
     <a href="{{ whatsapp_url }}" target="_blank" rel="noopener"
